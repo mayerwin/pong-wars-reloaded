@@ -1,1 +1,1 @@
-Reduced menu music volume by 20% for a better balance with game sounds.
+Smoother matches on TV boxes, quick taps on a gamepad's d-pad or stick are never missed, and the TV remote shows up as "TV remote".
