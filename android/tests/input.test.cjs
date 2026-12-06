@@ -215,3 +215,26 @@ test('clear releases all held inputs and persisted reconnect uses an isolated pr
   assert.equal(input.validProfile({...saved, version:999}), false);
   assert.equal(input.validProfile({...saved, bindings:{}}), false);
 });
+
+test('a quick tap of the d-pad on the hat axes, or a stick flick, moves the racket as long as a key tap does', () => {
+  // press and release in one native batch (or between two game ticks): a key keeps a 40 ms pulse, so do the axes
+  const k = new input.Controller(device);
+  k.ingest(key('DPAD_RIGHT'), 0); k.ingest(key('DPAD_RIGHT', 'up'), 0);
+  const h = new input.Controller(device);
+  h.ingest(motion({hatX: 1, hatY: 0}), 0); h.ingest(motion({hatX: 0, hatY: 0}), 0);
+  const s = new input.Controller(device);
+  s.ingest(motion({x: 0.9, y: 0}), 0); s.ingest(motion({x: 0, y: 0}), 0);
+  for (const t of [0, 16, 33]) {
+    assert.equal(k.sample(t).x, 1, 'key at ' + t);
+    assert.equal(h.sample(t).x, 1, 'hat at ' + t);
+    assert.ok(s.sample(t).x > 0.85, 'stick at ' + t);
+  }
+  for (const c of [k, h, s]) assert.equal(c.sample(50).x, 0);
+  // a stick held and wobbling is not a new push: let go, it reads let go
+  const w = new input.Controller(device);
+  w.ingest(motion({x: 0.8, y: 0}), 0);
+  w.sample(100);
+  w.ingest(motion({x: 0.45, y: 0}), 200); w.ingest(motion({x: 0.8, y: 0}), 205); w.ingest(motion({x: 0, y: 0}), 210);
+  assert.equal(w.sample(215).x, 0);
+});
+

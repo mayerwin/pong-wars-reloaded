@@ -119,7 +119,7 @@
       this.clear();
     }
     clear() {
-      this.keys = new Set(); this.keyPulses = new Map(); this.axes = {}; this.mouse = {x: 0, y: 0};
+      this.keys = new Set(); this.keyPulses = new Map(); this.axes = {}; this.axisPulses = {}; this.mouse = {x: 0, y: 0};
       this.mouseUntil = 0; this.wheel = 0; this.wheelUntil = 0;
       this.mouseEventAt = null;
       this.confirmAt = null; this.rotateMode = false; this.gestureUsed = false;
@@ -141,7 +141,17 @@
           }
         }
       } else if (event.type === 'motion') {
-        if (event.axes) this.axes = {...event.axes};
+        if (event.axes) {
+          // A d-pad on the hat axes (an Xbox controller's on Android) or a stick pushed from rest past half way gets
+          // the same brief pulse as a key: a tap whose press and release come in one native batch, or between two
+          // game ticks, still moves the racket, as far as a key's tap does (until 5 December 2026 it was lost).
+          for (const [name, v] of Object.entries(event.axes)) {
+            if (!/^(hatX|hatY|x|y|z|rz|rx|ry)$/.test(name)) continue;
+            const was = this.axes[name] || 0;
+            if (Math.abs(v) > 0.5 && Math.abs(was) < 0.3) this.axisPulses[name] = {value: v, until: now + 40};
+          }
+          this.axes = {...event.axes};
+        }
         if (event.pointer) {
           const p = event.pointer;
           if (p.dx || p.dy) {
@@ -157,12 +167,21 @@
         }
       }
     }
+    /** The axes now: one let go within its pulse reads as pushed until the pulse ends, as a key's tap does. */
+    axesAt(now) {
+      const a = {...this.axes};
+      for (const [name, p] of Object.entries(this.axisPulses)) {
+        if (now < p.until) { if (Math.abs(a[name] || 0) < Math.abs(p.value) * 0.5) a[name] = p.value; } else delete this.axisPulses[name];
+      }
+      return a;
+    }
     strength(action, now) {
       let value = this.has(action) ? 1 : 0;
+      const axes = this.axesAt(now);
       for (const token of this.profile.bindings[action]) {
         if (now < (this.keyPulses.get(token) || 0)) value = 1;
         const m = /^axis:(\w+):(-?1)$/.exec(token);
-        if (m) value = Math.max(value, Math.max(0, (this.axes[m[1]] || 0) * Number(m[2])));
+        if (m) value = Math.max(value, Math.max(0, (axes[m[1]] || 0) * Number(m[2])));
         const pointer = /^pointer:([xy]):(-?1)$/.exec(token);
         if (pointer && now < this.mouseUntil) value = Math.max(value, Math.max(0, this.mouse[pointer[1]] * Number(pointer[2])));
         if (token === 'wheel:' + this.wheel && now < this.wheelUntil) value = 1;
@@ -170,7 +189,7 @@
       return value;
     }
     sample(now) {
-      const a = this.axes;
+      const a = this.axesAt(now);
       const strongest = values => values.reduce((best, v) => Math.abs(v || 0) > Math.abs(best) ? v : best, 0);
       // Both sticks and hat are usable before calibration; explicit learned axis bindings take precedence.
       const boundAxes = new Set(Object.values(this.profile.bindings).flat().filter(t => t.startsWith('axis:')).map(t => t.split(':')[1]));
