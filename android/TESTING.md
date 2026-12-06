@@ -1,5 +1,30 @@
 # Android TV verification
 
+## TV box performance and controller taps (5 December 2026, not released)
+
+`node tools/dev/tv-trace.mjs --serial <device> [--throttle 4] [--phases launch,startup,home,level,end]` measures the
+debug APK's frame times and long tasks through adb and the WebView's DevTools, on the emulator or a real box, without
+pressing anything: it drives the page through `window.PongGame` (`level` and `end` play an AI vs AI match, Hard,
+30 s, timed). It writes `app/build/qa/tv-trace/<serial>/summary.json`. A match ends on its win screen, so run the
+`level` phase once per app start.
+
+- **The HUD was rewritten on every tick**: the power-up icons (`innerHTML` of four elements) and the clock (three
+  text nodes) sixty times a second, though they change a few times a match and once a second: the browser restyled,
+  laid out and repainted the HUD at every tick. Now written only when they change. On the `capsule_tv_qa` Google TV
+  emulator (API 36, 1080p, CPU slowed 4 times), a match back to back with the same build of the previous code: 48.8
+  pictures a second with 2 long tasks before, 51.5 with none after (the emulator draws in software: its remaining
+  misses are its graphics). The menus were already at 60.
+- **A quick tap of a d-pad on the hat axes** (an Xbox controller's on Android) **or a flick of a stick** whose press
+  and release came in one native batch, or between two game ticks, was lost, where a key's tap keeps a 40 ms pulse.
+  The axes now get the same pulse when pushed from rest past half way (`android/tests/input.test.cjs`): a tap of the
+  d-pad moves the racket as far as a tap of a key.
+- **A Google TV Streamer's own remote-key devices** (`virtual-remote`, which can carry the television's remote over
+  HDMI-CEC, and `virtual-search`) showed under Android's names when they joined; they are shown as "TV remote".
+- Not affected: the game loop already makes fixed ticks with in-between pictures at any refresh rate and caps a
+  catch-up at 100 ms; no clock restarts mid-loop; the canvas is 2D at the display's physical pixels.
+- Still to check on a real box (asleep during this work): `tv-trace.mjs` there (launch, menus, a match, its end), a
+  1080p `adb exec-out screencap -p` of the menu and a match, and Xbox d-pad taps by hand.
+
 ## Shorter Pierce Ball and restored subtle shake (1.0.8)
 
 Pierce Ball lasts six simulation seconds, keeping half normal speed independent of Fast Ball, fixed duration independent of settings, and refresh without stacking. Shake returns to the earlier 133 ms nudge with 0.75/0.3 CSS-pixel amplitudes, rounded to whole physical pixels, and a 500 ms cooldown. The game's own switches still control shake independently of system reduced motion.

@@ -1574,6 +1574,9 @@ function collectPowerup(pu, collector) {
   }
 }
 
+/** The power-up icons last written for each team (updatePowerupHUD writes only a change). */
+const _prevPowerupHtml = { day: null, night: null };
+
 function updatePowerupHUD() {
   const now = game.tickCount / TICK_RATE;
   for (const [team, el, pKey] of [['day', dayPowerupsEl, 'p1'], ['night', nightPowerupsEl, 'p2']]) {
@@ -1592,6 +1595,10 @@ function updatePowerupHUD() {
       const style = charging ? 'opacity:1' : 'opacity:0.45';
       html += `<span class="powerup-icon teleport-icon" title="Teleport (both rotate 2s) x${ts.remaining}${charging ? ' — ' + pct + '%' : ''}" style="${style};cursor:pointer">\u21CC${ts.remaining}</span>`;
     }
+    // Only a change rebuilds the icons: rewriting them on every tick made the browser restyle, lay out and repaint
+    // the HUD sixty times a second (a quarter of a TV box's frame time in a match).
+    if (_prevPowerupHtml[team] === html) continue;
+    _prevPowerupHtml[team] = html;
     el.innerHTML = html;
     // Mirror to side HUD
     const sideEl = document.getElementById(team === 'day' ? 'side-day-powerups' : 'side-night-powerups');
@@ -1662,13 +1669,13 @@ function updateScoreHUD() {
 
 function checkWinCondition() {
   const now = game.tickCount / TICK_RATE;
-  if (settings.winCondition !== 'domination') {
-    game.timeRemaining = Math.max(0, settings.duration - now);
-    timerEl.textContent = formatTime(game.timeRemaining);
-  } else {
-    timerEl.textContent = '';
+  if (settings.winCondition !== 'domination') game.timeRemaining = Math.max(0, settings.duration - now);
+  // (the clock's text changes once a second: written only then, not on every tick, see updatePowerupHUD)
+  const timerText = settings.winCondition !== 'domination' ? formatTime(game.timeRemaining) : '';
+  if (timerEl.textContent !== timerText) {
+    timerEl.textContent = timerText;
+    updateSideTimers();
   }
-  updateSideTimers();
 
   const dayPct = dayScore / TOTAL_SQUARES, nightPct = nightScore / TOTAL_SQUARES;
   if (settings.winCondition === 'combined' || settings.winCondition === 'domination') {

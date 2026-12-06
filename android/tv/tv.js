@@ -28,7 +28,11 @@
   const disconnected = c => devices.get(c.device.id) !== c;
   const unavailable = c => disconnected(c) || !input.validProfile(c.profile);
   const actionName = c => c.profile.learned && c.profile.learned.confirm ? input.tokenLabel(c.profile.learned.confirm) : 'OK / A';
+  // A Google TV Streamer's own remote-key devices ("virtual-remote", which can carry the television's remote over
+  // HDMI-CEC, and "virtual-search") are shown as what they are to a player: the TV remote, not by Android's name.
+  const shownName = name => /^(virtual[-_ ](remote|search)|virtual)$/i.test(String(name || '').trim()) ? 'TV remote' : name;
   const controllerFor = d => {
+    d = {...d, name: shownName(d.name)};
     if (!devices.has(d.id)) devices.set(d.id, new input.Controller(d, profiles[profileKey(d)]));
     const c = devices.get(d.id); c.device = d; return c;
   };
