@@ -171,7 +171,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
                 pending.clear();
                 devices.clear();
                 for (int id : InputDevice.getDeviceIds()) onInputDeviceAdded(id);
-                emit(json("type", "lifecycle", "action", resumed ? "resume" : "pause"));
+                emit(lifecycle(resumed));
             });
         }
 
@@ -438,7 +438,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         if (webView != null) webView.onResume();
         pointerPositions.clear();
         pointerButtons.clear();
-        emit(json("type", "lifecycle", "action", "resume"));
+        emit(lifecycle(true));
         immersive();
         updatePointerCapture();
     }
@@ -446,7 +446,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     @Override protected void onPause() {
         resumed = false;
         if (nativeAudio != null) nativeAudio.setActive(false);
-        emit(json("type", "lifecycle", "action", "pause"));
+        emit(lifecycle(false));
         flush();
         updatePointerCapture();
         if (webView != null) webView.onPause();
@@ -460,10 +460,10 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             immersive();
             // Focus can return after onResume (or after a system overlay).
             // Balance focus-loss suspension without resuming a paused match.
-            if (resumed) emit(json("type", "lifecycle", "action", "resume"));
+            if (resumed) emit(lifecycle(true));
         }
         else {
-            emit(json("type", "lifecycle", "action", "pause"));
+            emit(lifecycle(false));
             flush();
         }
         pointerPositions.clear();
@@ -483,6 +483,18 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             webView = null;
         }
         super.onDestroy();
+    }
+
+    /**
+     * The app going to the background or coming back. Coming back, it lists the input devices Android has now:
+     * the page lets go of the controllers that went away meanwhile, in case their removal never reached it (the
+     * process frozen in the background while the box slept).
+     */
+    private static JSONObject lifecycle(boolean resume) {
+        if (!resume) return json("type", "lifecycle", "action", "pause");
+        JSONArray ids = new JSONArray();
+        for (int id : InputDevice.getDeviceIds()) ids.put(id);
+        return json("type", "lifecycle", "action", "resume", "devices", ids);
     }
 
     private static JSONObject json(Object... entries) {

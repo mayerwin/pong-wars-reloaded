@@ -1,5 +1,17 @@
 # Android TV verification
 
+## Controllers that reconnect (10 December 2026, not released)
+
+Android gives a controller a new device id at every reconnection (a controller that went to sleep, the box
+waking up); its key (vendor, product, descriptor) stays. Erwin's two Xbox controllers on a Google TV Streamer, in
+Capsule: after the box slept they still moved the menus, but the match no longer read them, and a press in the
+lobby joined one as another player. `tv/tv.js` kept its controllers by device id too. It now keeps them by device
+key: a returning controller is the same controller, so its player keeps it, and a late removal of its old id
+changes nothing. Coming back to the front, the app lists its devices, and a player's controller whose removal was
+lost (the app frozen in the background) is taken as disconnected, so the match pauses until it is back.
+`android/tests/tv.test.cjs`: "a player controller that comes back under a new device id…" and "back in front, the
+app lists its devices…" (both fail on 1.0.10's `tv.js`).
+
 ## TV box performance and controller taps (5 December 2026, not released)
 
 `node tools/dev/tv-trace.mjs --serial <device> [--throttle 4] [--phases launch,startup,home,level,end]` measures the

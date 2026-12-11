@@ -715,3 +715,49 @@ test('TV diagnostics distinguishes output and app surface, and returns to paused
   host.click('options-back'); host.click('resume');
   assert.equal(host.game.state.state, 'playing');
 });
+
+// Android gives a controller a new device id at every reconnection; its key (vendor, product, descriptor) stays.
+// 10 December 2026, a Google TV Streamer (in Capsule): after the box had slept, the players' controllers came back
+// under new ids; the match no longer read them, and a press in the lobby joined one as another player.
+test('a player controller that comes back under a new device id is still that player, even when its removal was lost', () => {
+  const a = {id: 110, name:'Xbox Wireless Controller', key:'1118:2835:aaa'}, b = {id: 111, name:'Xbox Wireless Controller', key:'1118:2835:bbb'};
+  const host = loadHost({[a.key]:savedProfile(a), [b.key]:savedProfile(b)});
+  host.click('duo');
+  host.tap(a, 'BUTTON_A');
+  host.tap(b, 'BUTTON_A');
+  host.click('start-match');
+  assert.equal(host.game.state.state, 'playing');
+  // the removals never reached the page: the controllers come back under new ids, the second one first
+  const b2 = {...b, id: 121}, a2 = {...a, id: 120};
+  host.send(b2, {type:'device', action:'connected'});
+  host.send(a2, {type:'device', action:'connected'});
+  host.send(b2, {type:'motion', axes:{y:-.8}});
+  host.send(a2, {type:'motion', axes:{x:.6}});
+  host.advance(20);
+  assert.equal(host.game.state.state, 'playing', 'nothing to reconnect');
+  assert.equal(host.game.inputs[0].x, .6, 'the first controller still plays Day');
+  assert.equal(host.game.inputs[1].y, -.8, 'the second still plays Night');
+  // a late removal of an old device id changes nothing
+  host.send(a, {type:'device', action:'disconnected'});
+  host.send({id: 111}, {type:'device', action:'disconnected'});
+  assert.equal(host.game.state.state, 'playing');
+});
+
+test('back in front, the app lists its devices: a player controller no longer there pauses the match, and takes its player back', () => {
+  const a = {id: 110, name:'Xbox Wireless Controller', key:'1118:2835:aaa'}, b = {id: 111, name:'Xbox Wireless Controller', key:'1118:2835:bbb'};
+  const host = loadHost({[a.key]:savedProfile(a), [b.key]:savedProfile(b)});
+  host.click('duo');
+  host.tap(a, 'BUTTON_A');
+  host.tap(b, 'BUTTON_A');
+  host.click('start-match');
+  host.send(null, {type:'lifecycle', action:'pause'});
+  host.send(null, {type:'lifecycle', action:'resume', devices:[111, 5, 6]});
+  assert.match(host.title, /Reconnect|paused/i);
+  const a2 = {...a, id: 130};
+  host.send(a2, {type:'device', action:'connected'});
+  host.tap(a2, 'BUTTON_A');
+  host.click('resume');
+  host.send(a2, {type:'motion', axes:{x:-.7}});
+  host.advance(20);
+  assert.equal(host.game.inputs[0].x, -.7, 'the returning controller plays Day again');
+});
