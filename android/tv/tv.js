@@ -25,7 +25,13 @@
   const steps = input.ACTIONS;
   const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
   const profileKey = device => device.key || device.descriptor || [device.vendorId, device.productId, device.name].join(':');
-  const disconnected = c => devices.get(c.device.id) !== c;
+  // A controller is known by its device key (vendor, product and Android descriptor: the same for the same
+  // physical controller), not by its device id, which Android changes at every reconnection (a controller that
+  // went to sleep, the box waking up). Keyed by device id, a returning controller was a new one: its player's
+  // controller stayed the old, gone one, so the match no longer read it, and a press in the lobby joined it as
+  // another player (10 December 2026, two Xbox controllers on a Google TV Streamer, in Capsule).
+  const deviceKey = d => (d.key ? 'k:' + d.key : 'id:' + d.id);
+  const disconnected = c => devices.get(deviceKey(c.device)) !== c;
   const unavailable = c => disconnected(c) || !input.validProfile(c.profile);
   const actionName = c => c.profile.learned && c.profile.learned.confirm ? input.tokenLabel(c.profile.learned.confirm) : 'OK / A';
   // A Google TV Streamer's own remote-key devices ("virtual-remote", which can carry the television's remote over
@@ -33,8 +39,9 @@
   const shownName = name => /^(virtual[-_ ](remote|search)|virtual)$/i.test(String(name || '').trim()) ? 'TV remote' : name;
   const controllerFor = d => {
     d = {...d, name: shownName(d.name)};
-    if (!devices.has(d.id)) devices.set(d.id, new input.Controller(d, profiles[profileKey(d)]));
-    const c = devices.get(d.id); c.device = d; return c;
+    const k = deviceKey(d);
+    if (!devices.has(k)) devices.set(k, new input.Controller(d, profiles[profileKey(d)]));
+    const c = devices.get(k); c.device = d; return c;
   };
   function persist(c) {
     c.profile.verified = true; profiles[profileKey(c.device)] = c.profile;
@@ -282,6 +289,12 @@
     const now = performance.now();
     if (e.type === 'lifecycle') {
       clear(); heldKeys.clear();
+      // (the app back in front, with the input devices Android has now: the controllers that went away meanwhile,
+      // should their removal have been lost while the app was frozen in the background)
+      if (Array.isArray(e.devices)) {
+        const now = new Set(e.devices);
+        for (const c of [...devices.values()]) if (c.device.id > 0 && !now.has(c.device.id)) onInput({type: 'device', action: 'disconnected', device: c.device});
+      }
       game.setFeedbackActive(e.action !== 'pause');
       if (e.action === 'pause') { if (phase === 'playing' || game.getState().state === 'playing') paused('Paused while the app was away.'); if (music) music.suspend(); }
       else if (music) { syncMusic(); music.resume(); }
@@ -289,8 +302,13 @@
     }
     if (e.type === 'device') {
       if (e.action === 'disconnected') {
-        const lost = devices.get(e.device.id); devices.delete(e.device.id); heldKeys.delete(e.device.id);
-        if (lost && players.includes(lost)) {
+        heldKeys.delete(e.device.id);
+        let lost = devices.get(deviceKey(e.device));
+        if (!lost) for (const c of devices.values()) if (c.device.id === e.device.id) lost = c;
+        // the removal of a device id the controller no longer has: it is already back under a new one
+        if (!lost || lost.device.id !== e.device.id) return;
+        devices.delete(deviceKey(lost.device));
+        if (players.includes(lost)) {
           if (calibrating) calibrating.profile = previousProfile || input.profile(calibrating.device);
           if (replacedPlayer) players[replacedPlayer.index] = replacedPlayer.controller;
           calibrating = null; previousProfile = null; replacedPlayer = null; returnToPause = false;
