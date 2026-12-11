@@ -1,1 +1,1 @@
-Smoother matches on TV boxes, quick taps on a gamepad's d-pad or stick are never missed, and the TV remote shows up as "TV remote".
+A controller that goes to sleep or reconnects now comes back as the same player, instead of being added as a new one.
