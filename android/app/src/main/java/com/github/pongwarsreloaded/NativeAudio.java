@@ -16,7 +16,9 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Set;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -24,18 +26,25 @@ import java.util.concurrent.TimeUnit;
 final class NativeAudio {
     private static final int MAX_STREAMS = 12;
     private static final int MAX_LOAD_ATTEMPTS = 3;
+    // A sound is late after this long; it is then dropped rather than played behind the action.
+    private static final long MAX_START_DELAY_MS = 100;
     private final ScheduledExecutorService loader = Executors.newSingleThreadScheduledExecutor();
+    // SoundPool.stop() and play() wait for the audio system, several milliseconds each on a
+    // slow device. The page calls playSound() synchronously from its game loop, so they run
+    // here, on one thread of their own, in the order they were asked for.
+    private final ExecutorService player = Executors.newSingleThreadExecutor();
     private final int[] sounds = new int[SoundCueSamples.NAMES.length];
     private final int[] loadAttempts = new int[SoundCueSamples.NAMES.length];
     private final Set<Integer> loaded = new HashSet<>();
     private final Map<Integer, File> loadingFiles = new HashMap<>();
     private final Map<Integer, Integer> loadingIndices = new HashMap<>();
-    private final ArrayList<Stream> streams = new ArrayList<>();
+    private final ArrayList<Stream> streams = new ArrayList<>(); // guarded by itself, used on the player thread
     private SoundPool pool;
     private boolean active;
     private boolean released;
     private int plays;
     private int failures;
+    private int late;
     private final int sampleRate;
     private final File directory;
     private String lastLoadError = "";
@@ -134,41 +143,65 @@ final class NativeAudio {
         return true;
     }
 
-    /** False requests immediate web fallback; no sound is ever queued for later. */
-    synchronized boolean playSound(String cue, double volume) {
+    /**
+     * False requests immediate web fallback; no sound is ever queued for later.
+     * Returns at once: the stream is started on the player thread.
+     */
+    boolean playSound(String cue, double volume) {
         int index = SoundCueSamples.index(cue);
-        if (released || pool == null || index < 0) return false;
-        if (!active || !Double.isFinite(volume) || volume <= 0) return true;
-        int sound = sounds[index];
-        if (sound == 0 || !loaded.contains(sound)) return false;
-        long now = SystemClock.uptimeMillis();
-        for (Iterator<Stream> iterator = streams.iterator(); iterator.hasNext();) {
-            Stream stream = iterator.next();
-            boolean cancel = index < 7 && (stream.cue == index || index == 5 && (stream.cue == 0 || stream.cue == 1));
-            if (cancel) {
-                pool.stop(stream.id);
-                iterator.remove();
-            }
-        }
-        int priority = index >= 7 && index <= 9 ? 1 : 2;
-        if (streams.size() >= MAX_STREAMS) {
-            Stream victim = null;
-            for (Stream stream : streams) {
-                if (stream.end <= now) { victim = stream; break; }
-                if (victim == null || stream.priority < victim.priority) victim = stream;
-            }
-            if (victim.end > now && victim.priority > priority) return true;
-            pool.stop(victim.id);
-            streams.remove(victim);
+        int sound;
+        synchronized (this) {
+            if (released || pool == null || index < 0) return false;
+            if (!active || !Double.isFinite(volume) || volume <= 0) return true;
+            sound = sounds[index];
+            if (sound == 0 || !loaded.contains(sound)) return false;
         }
         float gain = (float) Math.min(1, volume);
-        int stream = pool.play(sound, gain, gain, priority, 0, 1);
+        long requested = SystemClock.uptimeMillis();
+        onPlayer(() -> start(index, sound, gain, requested));
+        return true;
+    }
+
+    private void start(int index, int sound, float gain, long requested) {
+        SoundPool pool;
+        synchronized (this) {
+            if (released || this.pool == null || !active) return;
+            pool = this.pool;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (now - requested > MAX_START_DELAY_MS) { synchronized (this) { late++; } return; }
+        int stream;
+        int priority = index >= 7 && index <= 9 ? 1 : 2;
+        synchronized (streams) {
+            for (Iterator<Stream> iterator = streams.iterator(); iterator.hasNext();) {
+                Stream current = iterator.next();
+                boolean cancel = index < 7 && (current.cue == index || index == 5 && (current.cue == 0 || current.cue == 1));
+                if (cancel) {
+                    pool.stop(current.id);
+                    iterator.remove();
+                }
+            }
+            if (streams.size() >= MAX_STREAMS) {
+                Stream victim = null;
+                for (Stream current : streams) {
+                    if (current.end <= now) { victim = current; break; }
+                    if (victim == null || current.priority < victim.priority) victim = current;
+                }
+                if (victim.end > now && victim.priority > priority) return;
+                pool.stop(victim.id);
+                streams.remove(victim);
+            }
+            stream = pool.play(sound, gain, gain, priority, 0, 1);
+            if (stream != 0) streams.add(new Stream(stream, index, priority, now + (long) Math.ceil(SoundCueSamples.duration(index) * 1000) + 20));
+        }
         // A saturated mixer drops a current effect instead of putting it into
         // another backend with a different delay (or playing it much later).
-        if (stream == 0) { failures++; return true; }
-        streams.add(new Stream(stream, index, priority, now + (long) Math.ceil(SoundCueSamples.duration(index) * 1000) + 20));
-        plays++;
-        return true;
+        synchronized (this) { if (stream == 0) failures++; else plays++; }
+    }
+
+    private boolean onPlayer(Runnable task) {
+        try { player.execute(task); return true; }
+        catch (RejectedExecutionException ignored) { return false; } // released
     }
 
     synchronized void setActive(boolean value) {
@@ -177,21 +210,28 @@ final class NativeAudio {
     }
 
     synchronized void stopAll() {
-        if (pool != null) {
-            // Let SoundPool pause its real active streams, independent of our
-            // nominal-duration estimates during a slow output-device startup.
-            // We retain up to MAX_STREAMS ids and stop them all; autoResume is
-            // never called, so old effects cannot restart on foregrounding.
-            pool.autoPause();
-            for (Stream stream : streams) pool.stop(stream.id);
-        }
-        streams.clear();
+        SoundPool pool = this.pool;
+        // Queued after any start already asked for, so nothing asked for before survives it.
+        boolean queued = onPlayer(() -> {
+            synchronized (streams) {
+                if (pool != null) {
+                    // Let SoundPool pause its real active streams, independent of our
+                    // nominal-duration estimates during a slow output-device startup.
+                    // We retain up to MAX_STREAMS ids and stop them all; autoResume is
+                    // never called, so old effects cannot restart on foregrounding.
+                    pool.autoPause();
+                    for (Stream stream : streams) pool.stop(stream.id);
+                }
+                streams.clear();
+            }
+        });
+        if (!queued) synchronized (streams) { streams.clear(); }
     }
 
     synchronized String diagnostics() {
         long now = SystemClock.uptimeMillis();
         int activeStreams = 0;
-        for (Stream stream : streams) if (stream.end > now) activeStreams++;
+        synchronized (streams) { for (Stream stream : streams) if (stream.end > now) activeStreams++; }
         int retries = 0;
         StringBuilder missing = new StringBuilder();
         for (int index = 0; index < sounds.length; index++) {
@@ -207,7 +247,7 @@ final class NativeAudio {
             + ",\"activeStreams\":" + activeStreams
             + ",\"loadRetries\":" + retries + ",\"missingCues\":[" + missing + "]"
             + ",\"lastLoadError\":\"" + lastLoadError + "\""
-            + ",\"plays\":" + plays + ",\"failures\":" + failures + "}";
+            + ",\"plays\":" + plays + ",\"failures\":" + failures + ",\"late\":" + late + "}";
     }
 
     synchronized void release() {
@@ -216,7 +256,11 @@ final class NativeAudio {
         active = false;
         stopAll();
         loader.shutdownNow();
-        if (pool != null) { pool.release(); pool = null; }
+        SoundPool pool = this.pool;
+        this.pool = null;
+        // After the stop above, on the same thread: no start can still be using it.
+        if (pool != null && !onPlayer(pool::release)) pool.release();
+        player.shutdown();
         for (File file : loadingFiles.values()) removeFile(file);
         loadingFiles.clear();
         loadingIndices.clear();
