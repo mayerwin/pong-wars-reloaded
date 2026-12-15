@@ -284,3 +284,42 @@ test('host visual detail toggles use strict booleans and remain editable when pa
   }
   assert.equal(game.api.getState().state, 'paused');
 });
+
+test('touch movement: drag on a large touch screen, the joystick on a phone, unless chosen', () => {
+  const game = loadGame();
+  Object.assign(game.window, { innerWidth: 1024, innerHeight: 640 });
+  assert.equal(game.run('touchMovement()'), 'drag');
+  Object.assign(game.window, { innerWidth: 844, innerHeight: 390 });
+  assert.equal(game.run('touchMovement()'), 'stick');
+  game.run('settings.touchMovement = "drag"');
+  assert.equal(game.run('touchMovement()'), 'drag');
+});
+
+test('drag: the racket follows the finger at most at its speed, and stops when the finger stops', () => {
+  const game = loadGame();
+  game.api.start({ mode: '2p' });
+  game.run('settings.freeMovement = true; balls = []; settings.touchMovement = "drag"; ResizeObserver = class { observe() {} };');
+  const pad = game.element('joystick-p1');
+  pad.setPointerCapture = () => {};
+  game.element('pongCanvas').getBoundingClientRect = () => ({ width: 400, height: 400 });
+  game.run("setupJoystick('joystick-p1', 'knob-p1', 'p1')");
+  const y = () => game.api.getState().players[0].y;
+  const start = y();
+  pad.emit('pointerdown', { pointerId: 1, clientX: 100, clientY: 100 });
+  game.run('updatePlayers()');
+  assert.equal(y(), start, 'touching the pad does not move the racket');
+  pad.emit('pointermove', { pointerId: 1, clientX: 100, clientY: 104 }); // 4 px x 800/400 x 1.5 = 12 units
+  game.run('updatePlayers()');
+  assert.equal(y(), start + 12);
+  pad.emit('pointermove', { pointerId: 1, clientX: 100, clientY: 204 }); // far more than the racket can follow
+  game.run('updatePlayers()');
+  assert.equal(y(), start + 24, 'no faster than the racket speed');
+  game.run('for (let i = 0; i < 20; i++) updatePlayers();');
+  assert.equal(y(), start + 12 + 36, 'the finger is at most 36 units ahead: the racket stops soon after it');
+  pad.emit('pointerup', { pointerId: 1 });
+  game.run('updatePlayers()');
+  assert.equal(game.run('dragTarget.p1'), null, 'a lifted finger hands the racket back to the other controls');
+  game.document.emit('keydown', { key: 'd' });
+  game.run('updatePlayers()');
+  assert.ok(y() > start + 48, 'the keys move it again');
+});

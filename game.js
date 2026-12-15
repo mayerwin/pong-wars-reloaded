@@ -131,6 +131,7 @@ const DEFAULT_ADV = {
   freeMovement: false,
   mirroredPowerups: true,
   touchControls: null, // null = auto-detect, true/false = manual override
+  touchMovement: null, // null = auto (touchMovement()), 'stick' or 'drag' = manual override
   theme: 'cyber',
   ai1Difficulty: 'medium', // Day AI
 };
@@ -404,6 +405,8 @@ let teleportState = {
 
 const keys = {};
 let joystickInput = { p1: null, p2: null };
+// Drag: the point a racket follows on a touch pad, in board units (setupJoystick).
+let dragTarget = { p1: null, p2: null };
 let mobileRotate = { p1ccw: false, p1cw: false, p2ccw: false, p2cw: false };
 // Optional host input, kept separate from the web keyboard/touch bindings.
 let externalControls = false;
@@ -686,6 +689,7 @@ function resetRotation(player) {
 function applyGridSnap(player, pKey) {
   // Snapping every tick would swallow slow analog movement near grid lines.
   if (externalControls && (externalInput[pKey].x || externalInput[pKey].y)) return;
+  if (dragTarget[pKey]) return;
   if (Math.abs(player.angle) > 0.01) return;
   const leftEdge = player.cx - player.width / 2;
   const mod = ((leftEdge % SQUARE_SIZE) + SQUARE_SIZE) % SQUARE_SIZE;
@@ -781,6 +785,17 @@ function updatePlayerInput(player, pKey, binds) {
   if (input) {
     const magnitude = Math.max(1, Math.hypot(input.x, input.y));
     movePlayer(player, player.cx + input.x / magnitude * player.speed, player.cy + input.y / magnitude * player.speed);
+    return;
+  }
+  const drag = dragTarget[pKey];
+  if (drag) {
+    const dx = drag.x - player.cx, dy = drag.y - player.cy, distance = Math.hypot(dx, dy);
+    if (distance >= 0.5) {
+      const step = Math.min(1, player.speed / distance);
+      movePlayer(player, player.cx + dx * step, player.cy + dy * step);
+    }
+    // After the finger lifts, the racket finishes its (short) way, unless something holds it back.
+    if (drag.released && (distance < 0.5 || ++drag.ticksAfterRelease > DRAG_SETTLE_TICKS)) dragTarget[pKey] = null;
     return;
   }
   const ji = joystickInput[pKey];
@@ -2182,6 +2197,7 @@ document.addEventListener('keyup', e => { if (!externalControls) keys[normalizeK
 function clearGameInput() {
   for (const key of Object.keys(keys)) delete keys[key];
   joystickInput.p1 = joystickInput.p2 = null;
+  dragTarget.p1 = dragTarget.p2 = null;
   for (const key of Object.keys(mobileRotate)) mobileRotate[key] = false;
   for (const key of Object.keys(rotHoldFrames)) rotHoldFrames[key] = 0;
   for (const key of ['p1', 'p2']) {
@@ -2219,6 +2235,41 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 function togglePause() {
   if (game.state === 'playing') { pauseGame(); playFeedback('pause'); }
   else if (game.state === 'paused') resumeGame();
+}
+
+// Touch movement. A joystick moves the racket at full speed in its direction: precise
+// positioning means tapping it. Drag is a touch pad: the racket follows the finger's
+// movement, at most at the racket's own speed (so no faster than the keys). It suits
+// a tablet's or a car's larger screen; a phone keeps the joystick its small panels
+// were laid out for. Settings > Touch Movement overrides the choice.
+const LARGE_TOUCH_SCREEN = 560; // CSS pixels, shorter side
+const DRAG_GAIN = 1.5; // the racket moves 1.5 times as far as the finger, measured on the board
+const DRAG_LEAD = 36; // board units the finger may be ahead of a racket that cannot keep up
+const DRAG_SETTLE_TICKS = 12;
+function touchMovement() {
+  if (settings.touchMovement === 'stick' || settings.touchMovement === 'drag') return settings.touchMovement;
+  return Math.min(window.innerWidth, window.innerHeight) >= LARGE_TOUCH_SCREEN ? 'drag' : 'stick';
+}
+function applyTouchMovement() {
+  const drag = touchMovement() === 'drag';
+  document.body.classList.toggle('touch-drag', drag);
+  const help = document.getElementById('touch-move-help');
+  if (help) help.textContent = drag ? 'Drag on your side\'s pad to move' : 'Use side joysticks to move';
+}
+window.addEventListener('resize', () => { if (settings.touchMovement == null) applyTouchMovement(); });
+
+function moveDragTarget(pKey, dx, dy) {
+  const player = pKey === 'p1' ? player1 : player2;
+  const target = dragTarget[pKey];
+  if (!target) return;
+  let x = Math.max(0, Math.min(CANVAS_SIZE, target.x + dx));
+  let y = Math.max(0, Math.min(CANVAS_SIZE, target.y + dy));
+  // A racket held back (by the other side's territory, a ball or its speed) does not
+  // store up the finger's movement to make up for later: it stops when the finger stops.
+  const lead = Math.max(DRAG_LEAD, player.speed * 3);
+  const ax = x - player.cx, ay = y - player.cy, ahead = Math.hypot(ax, ay);
+  if (ahead > lead) { x = player.cx + ax / ahead * lead; y = player.cy + ay / ahead * lead; }
+  target.x = x; target.y = y;
 }
 
 // Joystick — minimal-latency using Pointer Events + setPointerCapture.
@@ -2260,12 +2311,23 @@ function setupJoystick(areaId, knobId, pKey) {
   // Initial cache after first layout
   requestAnimationFrame(cacheGeometry);
 
+  let dragging = false, lastX = 0, lastY = 0, dragScale = 1;
   function onDown(e) {
     if (externalControls) return;
     if (active) return; // already tracking a pointer
     active = true;
     area.setPointerCapture(e.pointerId);
     audio.init(); audio.resume();
+    if (touchMovement() === 'drag') {
+      const board = canvas.getBoundingClientRect();
+      const player = pKey === 'p1' ? player1 : player2;
+      dragScale = CANVAS_SIZE / Math.max(1, board.width) * DRAG_GAIN;
+      lastX = e.clientX; lastY = e.clientY;
+      dragTarget[pKey] = { x: player.cx, y: player.cy, released: false, ticksAfterRelease: 0 };
+      dragging = true;
+      area.classList.add('dragging');
+      return;
+    }
     // Refresh geometry on down (cheap since ResizeObserver keeps it warm,
     // but handles scroll offset changes)
     const rect = area.getBoundingClientRect();
@@ -2275,6 +2337,12 @@ function setupJoystick(areaId, knobId, pKey) {
   }
   function onMove(e) {
     if (externalControls || !active) return;
+    if (dragging) {
+      // Screen-space movement, like the joystick: the board is never turned.
+      moveDragTarget(pKey, (e.clientX - lastX) * dragScale, (e.clientY - lastY) * dragScale);
+      lastX = e.clientX; lastY = e.clientY;
+      return;
+    }
     processPointer(e);
   }
   function processPointer(e) {
@@ -2294,6 +2362,11 @@ function setupJoystick(areaId, knobId, pKey) {
     joystickInput[pKey] = inputObj;
   }
   function onUp() {
+    if (dragging) {
+      dragging = false;
+      area.classList.remove('dragging');
+      if (dragTarget[pKey]) dragTarget[pKey].released = true;
+    }
     active = false;
     joystickInput[pKey] = null;
     knob.style.transform = 'translate(-50%,-50%)';
@@ -2468,6 +2541,9 @@ function syncSettingsUI() {
   setToggle('free-move-toggle', settings.freeMovement ? 'on' : 'off');
   setToggle('pu-mirror-toggle', settings.mirroredPowerups ? 'on' : 'off');
   setToggle('touch-mode-toggle', touchMode ? 'on' : 'off');
+  setToggle('touch-move-toggle', touchMovement());
+  const moveRow = document.getElementById('touch-move-row');
+  if (moveRow) moveRow.classList.toggle('hidden', !hasTouch);
   setToggle('theme-toggle', settings.theme || 'cyber');
   const touchRow = document.getElementById('touch-mode-row');
   if (touchRow) touchRow.classList.toggle('hidden', !hasTouch);
@@ -2500,6 +2576,7 @@ function setupSettingsUI() {
     'free-move-toggle': v => { settings.freeMovement = v === 'on'; },
     'pu-mirror-toggle': v => { settings.mirroredPowerups = v === 'on'; },
     'theme-toggle': v => { settings.theme = v; applyTheme(v); },
+    'touch-move-toggle': v => { settings.touchMovement = v; applyTouchMovement(); },
     'touch-mode-toggle': v => {
       touchMode = v === 'on';
       settings.touchControls = touchMode;
@@ -2561,6 +2638,11 @@ function setupSettingsUI() {
     freeMovement: () => { settings.freeMovement = DEFAULT_ADV.freeMovement; syncSettingsUI(); saveSettings(); },
     mirroredPowerups: () => { settings.mirroredPowerups = DEFAULT_ADV.mirroredPowerups; syncSettingsUI(); saveSettings(); },
     theme: () => { settings.theme = DEFAULT_ADV.theme; applyTheme(settings.theme); syncSettingsUI(); saveSettings(); },
+    touchMovement: () => {
+      settings.touchMovement = null;
+      applyTouchMovement();
+      syncSettingsUI(); saveSettings();
+    },
     touchControls: () => {
       settings.touchControls = null;
       touchMode = hasTouch && !hasFinePointer;
@@ -2906,6 +2988,7 @@ window.PongGame = Object.freeze({
 
 // ==================== BOOT ====================
 loadSettings();
+applyTouchMovement();
 setupMenu();
 setupSettingsUI();
 updateControlsHelp();
