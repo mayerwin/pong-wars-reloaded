@@ -2,7 +2,8 @@
 // Uses the restricted app-owned CDP driver, never a physical TV or browser.
 // Usage: PONG_QA_SERIAL=emulator-5556 node android/tests/emulator-feedback.cjs
 // Enables Sound at 70% and disables menu music in this QA app's preferences.
-// Native accepted-play counts and synchronous bridge dispatch are observable;
+// Native accepted-play counts and bridge dispatch are observable (a play is
+// started on the app's sound thread: counts settle within a few milliseconds);
 // these are NOT measurements of speaker, HDMI, soundbar or eARC output latency.
 'use strict';
 
@@ -14,7 +15,8 @@ const out = path.resolve(__dirname, '../app/build/qa');
 const results = [];
 let app;
 
-const snapshot = () => app.evaluate(`(() => {
+// The app starts each sound on its own thread: let the counts settle first.
+const snapshot = () => sleep(120).then(() => app.evaluate(`(() => {
   const f = uiFeedback;
   return {requests: window.__qaCueRequests || [], native: JSON.parse(AndroidHost.getAudioInfo()),
     effectsContextCreated: !!audio.ctx, feedbackContextCreated: !!f?._ctx,
@@ -22,7 +24,7 @@ const snapshot = () => app.evaluate(`(() => {
     background: f?.background || false, enabled: f?.enabled,
     settings: PongGame.getSettings(), musicOff: localStorage.getItem('pongTVMenuMusic.v1') === 'off',
     game: PongGame.getState().state};
-})()`);
+})()`));
 
 async function record(name) {
   const state = await snapshot();
@@ -81,7 +83,8 @@ async function main() {
         const started = performance.now();
         const result = play.call(this, kind);
         entry.dispatchMs = performance.now() - started;
-        entry.nativeDelta = JSON.parse(AndroidHost.getAudioInfo()).plays - before;
+        entry.nativeDelta = null;
+        setTimeout(() => { entry.nativeDelta = JSON.parse(AndroidHost.getAudioInfo()).plays - before; }, 60);
         __qaCueRequests.push(entry);
         return Promise.resolve(result).then(played => { entry.played = played; return played; });
       };
@@ -136,7 +139,8 @@ async function main() {
     const gameplay = await app.evaluate(`(() => {
       const before = JSON.parse(AndroidHost.getAudioInfo()).plays;
       audio.playRacketHit(); audio.playPowerup(); audio.playWin();
-      return {accepted: JSON.parse(AndroidHost.getAudioInfo()).plays - before, effectsContextCreated: !!audio.ctx};
+      return new Promise(done => setTimeout(() => done({accepted: JSON.parse(AndroidHost.getAudioInfo()).plays - before,
+        effectsContextCreated: !!audio.ctx}), 120));
     })()`);
     assert.equal(gameplay.accepted, 3, 'racket, powerup and win effects all dispatch through native audio');
     assert.equal(gameplay.effectsContextCreated, false);
