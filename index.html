@@ -167,7 +167,7 @@
             ESC: Pause
           </div>
           <div class="controls-help mobile-only">
-            Use side joysticks to move &bull; Buttons to rotate<br>
+            <span id="touch-move-help">Use side joysticks to move</span> &bull; Buttons to rotate<br>
             <a id="menu-settings-link-mobile" role="button" tabindex="0">&#x2699; Settings</a>
           </div>
         </div>
@@ -344,6 +344,17 @@
                 <button data-value="off">Off</button>
               </div>
               <button class="reset-btn" data-key="touchControls" title="Reset to default">&#x21BA;</button>
+            </div>
+          </div>
+
+          <div class="setting-row hidden" id="touch-move-row">
+            <label>Touch Movement</label>
+            <div class="setting-controls">
+              <div class="toggle-group" id="touch-move-toggle" style="min-width:90px">
+                <button data-value="stick">Stick</button>
+                <button data-value="drag">Drag</button>
+              </div>
+              <button class="reset-btn" data-key="touchMovement" title="Reset to default">&#x21BA;</button>
             </div>
           </div>
 

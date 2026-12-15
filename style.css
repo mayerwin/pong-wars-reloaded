@@ -351,6 +351,19 @@ body.is-mobile.has-fine-pointer.game-active.ai-mode #pongCanvas {
   touch-action: none;
 }
 
+/* Drag (game.js touchMovement): the joystick's area is a touch pad, dotted like one */
+body.touch-drag .joystick-area {
+  border-radius: 16px;
+  background-image: radial-gradient(rgba(var(--ui-accent-rgb), 0.35) 1.5px, transparent 2px);
+  background-size: 14px 14px;
+  background-position: center;
+}
+body.touch-drag .joystick-area.dragging {
+  border-color: rgba(var(--ui-accent-rgb), 0.85);
+  background-color: rgba(var(--ui-accent-rgb), 0.12);
+}
+body.touch-drag .joystick-knob { display: none; }
+
 .joystick-knob {
   width: 24px;
   height: 24px;
