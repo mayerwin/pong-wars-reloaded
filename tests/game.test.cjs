@@ -295,12 +295,81 @@ test('touch movement: drag on a large touch screen, the joystick on a phone, unl
   assert.equal(game.run('touchMovement()'), 'drag');
 });
 
+test('drag on a small pad: a stroke across the pad crosses half the board', () => {
+  const game = loadGame();
+  game.api.start({ mode: '2p' });
+  game.run('settings.freeMovement = true; balls = []; settings.touchMovement = "drag"; ResizeObserver = class { observe() {} };');
+  const pad = game.element('joystick-p1');
+  pad.setPointerCapture = () => {};
+  pad.getBoundingClientRect = () => ({ width: 100, height: 100 });
+  game.element('pongCanvas').getBoundingClientRect = () => ({ width: 400, height: 400 });
+  game.run("setupJoystick('joystick-p1', 'knob-p1', 'p1')");
+  const y = () => game.api.getState().players[0].y;
+  const start = y();
+  pad.emit('pointerdown', { pointerId: 1, clientX: 50, clientY: 50 });
+  pad.emit('pointermove', { pointerId: 1, clientX: 50, clientY: 51 }); // 1 px x (800 / 2) / 100 = 4 units, more than 1 px x 800/400 x 1.5 = 3
+  game.run('updatePlayers()');
+  assert.equal(y(), start + 4);
+});
+
+test('keys: on-screen arrow keys move the racket as the keyboard does, a finger may slide to the next key', () => {
+  const game = loadGame();
+  game.api.start({ mode: '2p' });
+  game.run('settings.freeMovement = true; balls = []; settings.touchMovement = "keys";');
+  const block = game.element('keys-p2');
+  block.setPointerCapture = () => {};
+  const rect = (left, top) => ({ left, top, right: left + 50, bottom: top + 50 });
+  const keyEls = [['up', rect(50, 0)], ['left', rect(0, 50)], ['down', rect(50, 50)], ['right', rect(100, 50)]].map(([dir, r]) => {
+    const el = game.element('key-' + dir);
+    el.dataset.dir = dir;
+    el.getBoundingClientRect = () => r;
+    return el;
+  });
+  block.querySelectorAll = () => keyEls;
+  game.run("setupTouchKeys('keys-p2', 'p2')");
+  const pos = () => { const p = game.api.getState().players[1]; return [p.x, p.y]; };
+  const [x0, y0] = pos();
+  block.emit('pointerdown', { pointerId: 7, clientX: 75, clientY: 75 }); // down
+  game.run('updatePlayers()');
+  const [x1, y1] = pos();
+  assert.equal(x1, x0);
+  assert.ok(y1 > y0, 'down moves it down');
+  block.emit('pointermove', { pointerId: 7, clientX: 25, clientY: 75 }); // slid onto left
+  game.run('updatePlayers()');
+  const [x2, y2] = pos();
+  assert.ok(x2 < x1, 'left moves it left');
+  assert.equal(y2, y1);
+  block.emit('pointerup', { pointerId: 7 });
+  game.run('updatePlayers()');
+  assert.deepEqual(pos(), [x2, y2], 'a lifted finger lets go');
+  assert.equal(game.run('touchKeys.p2.left'), false);
+});
+
+test('against the computer the player may take Night: the computer then plays Day', () => {
+  const game = loadGame();
+  game.api.start({ mode: 'ai', side: 'night' });
+  assert.equal(game.run("isAIPlayer('p1')"), true);
+  assert.equal(game.run("isAIPlayer('p2')"), false);
+  assert.equal(game.run("soloKey()"), 'p2');
+  assert.equal(game.document.body.classList.contains('p1-ai'), true);
+  assert.equal(game.document.body.classList.contains('p2-ai'), false);
+  game.api.start({ mode: 'ai', side: 'day' });
+  assert.equal(game.run("isAIPlayer('p1')"), false);
+  assert.equal(game.run("isAIPlayer('p2')"), true);
+  assert.equal(game.run("soloKey()"), 'p1');
+  game.api.start({ mode: 'aivsai' });
+  assert.equal(game.run("isAIPlayer('p1') && isAIPlayer('p2')"), true);
+  game.api.start({ mode: '2p' });
+  assert.equal(game.run("isAIPlayer('p1') || isAIPlayer('p2')"), false);
+});
+
 test('drag: the racket follows the finger at most at its speed, and stops when the finger stops', () => {
   const game = loadGame();
   game.api.start({ mode: '2p' });
   game.run('settings.freeMovement = true; balls = []; settings.touchMovement = "drag"; ResizeObserver = class { observe() {} };');
   const pad = game.element('joystick-p1');
   pad.setPointerCapture = () => {};
+  pad.getBoundingClientRect = () => ({ width: 400, height: 400 }); // a pad as large as the board
   game.element('pongCanvas').getBoundingClientRect = () => ({ width: 400, height: 400 });
   game.run("setupJoystick('joystick-p1', 'knob-p1', 'p1')");
   const y = () => game.api.getState().players[0].y;
