@@ -58,6 +58,7 @@
       <div class="joystick-area" id="joystick-p1">
         <div class="joystick-knob" id="knob-p1"></div>
       </div>
+      <div class="touch-keys" id="keys-p1"><div class="tkey" data-dir="up">&#x25B2;</div><div class="tkey" data-dir="left">&#x25C0;</div><div class="tkey" data-dir="down">&#x25BC;</div><div class="tkey" data-dir="right">&#x25B6;</div></div>
       <button class="rot-btn rot-btn-bottom" id="rot-p1-cw"><svg viewBox="0 0 24 24" width="1.2em" height="1.2em"
           stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="23 4 23 10 17 10"></polyline>
@@ -105,6 +106,7 @@
         <div class="joystick-area" id="joystick-p1b">
           <div class="joystick-knob" id="knob-p1b"></div>
         </div>
+        <div class="touch-keys" id="keys-p1b"><div class="tkey" data-dir="up">&#x25B2;</div><div class="tkey" data-dir="left">&#x25C0;</div><div class="tkey" data-dir="down">&#x25BC;</div><div class="tkey" data-dir="right">&#x25B6;</div></div>
         <button class="rot-btn rot-btn-bottom" id="rot-p1b-cw"><svg viewBox="0 0 24 24" width="1.2em" height="1.2em"
             stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="23 4 23 10 17 10"></polyline>
@@ -125,6 +127,13 @@
               <button data-value="2p" class="active">2 Players</button>
               <button data-value="ai">vs AI</button>
               <button data-value="aivsai">AI vs AI</button>
+            </div>
+          </div>
+          <div class="option-group hidden" id="side-options">
+            <label>You Play</label>
+            <div class="toggle-group" id="side-select">
+              <button data-value="day" class="active">Day (left)</button>
+              <button data-value="night">Night (right)</button>
             </div>
           </div>
           <div class="option-group hidden" id="ai-options">
@@ -353,6 +362,7 @@
               <div class="toggle-group" id="touch-move-toggle" style="min-width:90px">
                 <button data-value="stick">Stick</button>
                 <button data-value="drag">Drag</button>
+                <button data-value="keys">Keys</button>
               </div>
               <button class="reset-btn" data-key="touchMovement" title="Reset to default">&#x21BA;</button>
             </div>
@@ -426,6 +436,7 @@
       <div class="joystick-area" id="joystick-p2">
         <div class="joystick-knob" id="knob-p2"></div>
       </div>
+      <div class="touch-keys" id="keys-p2"><div class="tkey" data-dir="up">&#x25B2;</div><div class="tkey" data-dir="left">&#x25C0;</div><div class="tkey" data-dir="down">&#x25BC;</div><div class="tkey" data-dir="right">&#x25B6;</div></div>
       <button class="rot-btn rot-btn-bottom" id="rot-p2-cw"><svg viewBox="0 0 24 24" width="1.2em" height="1.2em"
           stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="23 4 23 10 17 10"></polyline>

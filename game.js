@@ -131,7 +131,7 @@ const DEFAULT_ADV = {
   freeMovement: false,
   mirroredPowerups: true,
   touchControls: null, // null = auto-detect, true/false = manual override
-  touchMovement: null, // null = auto (touchMovement()), 'stick' or 'drag' = manual override
+  touchMovement: null, // null = auto (touchMovement()), 'stick', 'drag' or 'keys' = manual override
   theme: 'cyber',
   ai1Difficulty: 'medium', // Day AI
 };
@@ -140,6 +140,7 @@ let keyBindings = JSON.parse(JSON.stringify(DEFAULT_BINDINGS));
 
 const settings = {
   mode: '2p',
+  humanSide: 'day', // against the computer: the player's side, 'day' (left, player 1) or 'night' (right, player 2)
   aiDifficulty: 'medium',
   winCondition: 'combined',
   duration: 180,
@@ -408,6 +409,8 @@ let joystickInput = { p1: null, p2: null };
 // Drag: the point a racket follows on a touch pad, in board units (setupJoystick).
 let dragTarget = { p1: null, p2: null };
 let mobileRotate = { p1ccw: false, p1cw: false, p2ccw: false, p2cw: false };
+// Keys (touch movement): the on-screen arrow keys each player's fingers hold (setupTouchKeys).
+let touchKeys = { p1: { up: false, down: false, left: false, right: false }, p2: { up: false, down: false, left: false, right: false } };
 // Optional host input, kept separate from the web keyboard/touch bindings.
 let externalControls = false;
 // The TV host owns its own music lifecycle. Wait until page load (or the first
@@ -717,8 +720,9 @@ function updatePlayers() {
   player2.prevCx = player2.cx; player2.prevCy = player2.cy;
 
   if (isPlayerStuck(player1)) rescuePlayer(player1);
-  if (settings.mode === 'aivsai') {
-    updateAI(player1, 'ai1Difficulty');
+  if (isAIPlayer('p1')) {
+    // against the computer, it plays Day with the one difficulty the menu shows
+    updateAI(player1, settings.mode === 'ai' ? 'aiDifficulty' : 'ai1Difficulty');
   } else {
     updatePlayerInput(player1, 'p1', keyBindings.p1);
   }
@@ -726,7 +730,7 @@ function updatePlayers() {
   pushBallsFromRacket(player1);
 
   if (isPlayerStuck(player2)) rescuePlayer(player2);
-  if (settings.mode === 'ai' || settings.mode === 'aivsai') {
+  if (isAIPlayer('p2')) {
     updateAI(player2, 'aiDifficulty');
   } else {
     updatePlayerInput(player2, 'p2', keyBindings.p2);
@@ -806,9 +810,11 @@ function updatePlayerInput(player, pKey, binds) {
       movePlayer(player, player.cx + (ji.dx / mag) * player.speed, player.cy + (ji.dy / mag) * player.speed);
     }
   } else {
-    const pressL = keys[binds.left], pressR = keys[binds.right];
+    // the keyboard's keys and the on-screen ones (Keys) move the racket alike
+    const tk = touchKeys[pKey];
+    const pressL = keys[binds.left] || tk.left, pressR = keys[binds.right] || tk.right;
     const kx = (pressL ? -1 : 0) + (pressR ? 1 : 0);
-    const ky = (keys[binds.up] ? -1 : 0) + (keys[binds.down] ? 1 : 0);
+    const ky = (keys[binds.up] || tk.up ? -1 : 0) + (keys[binds.down] || tk.down ? 1 : 0);
     const magnitude = Math.max(1, Math.hypot(kx, ky));
     if (kx || ky) movePlayer(player, player.cx + kx / magnitude * player.speed, player.cy + ky / magnitude * player.speed);
   }
@@ -2198,6 +2204,8 @@ function clearGameInput() {
   for (const key of Object.keys(keys)) delete keys[key];
   joystickInput.p1 = joystickInput.p2 = null;
   dragTarget.p1 = dragTarget.p2 = null;
+  for (const pk of ['p1', 'p2']) for (const dir of Object.keys(touchKeys[pk])) touchKeys[pk][dir] = false;
+  document.querySelectorAll('.tkey.pressed').forEach(k => k.classList.remove('pressed'));
   for (const key of Object.keys(mobileRotate)) mobileRotate[key] = false;
   for (const key of Object.keys(rotHoldFrames)) rotHoldFrames[key] = 0;
   for (const key of ['p1', 'p2']) {
@@ -2241,20 +2249,26 @@ function togglePause() {
 // positioning means tapping it. Drag is a touch pad: the racket follows the finger's
 // movement, at most at the racket's own speed (so no faster than the keys). It suits
 // a tablet's or a car's larger screen; a phone keeps the joystick its small panels
-// were laid out for. Settings > Touch Movement overrides the choice.
+// were laid out for. Keys are on-screen arrow keys, held like the keyboard's.
+// Settings > Touch Movement overrides the choice.
 const LARGE_TOUCH_SCREEN = 560; // CSS pixels, shorter side
 const DRAG_GAIN = 1.5; // the racket moves 1.5 times as far as the finger, measured on the board
+// ...or more on a small pad: a stroke across the pad's width crosses half the board (a pad
+// far smaller than the board otherwise needs the finger to travel more than it has room for)
+const PAD_GAIN = 1;
 const DRAG_LEAD = 36; // board units the finger may be ahead of a racket that cannot keep up
 const DRAG_SETTLE_TICKS = 12;
 function touchMovement() {
-  if (settings.touchMovement === 'stick' || settings.touchMovement === 'drag') return settings.touchMovement;
+  if (['stick', 'drag', 'keys'].includes(settings.touchMovement)) return settings.touchMovement;
   return Math.min(window.innerWidth, window.innerHeight) >= LARGE_TOUCH_SCREEN ? 'drag' : 'stick';
 }
 function applyTouchMovement() {
-  const drag = touchMovement() === 'drag';
-  document.body.classList.toggle('touch-drag', drag);
+  const mode = touchMovement();
+  document.body.classList.toggle('touch-drag', mode === 'drag');
+  document.body.classList.toggle('touch-arrows', mode === 'keys');
   const help = document.getElementById('touch-move-help');
-  if (help) help.textContent = drag ? 'Drag on your side\'s pad to move' : 'Use side joysticks to move';
+  if (help) help.textContent = mode === 'drag' ? 'Drag on your side\'s pad to move'
+    : mode === 'keys' ? 'Hold your side\'s arrow keys to move' : 'Use side joysticks to move';
 }
 window.addEventListener('resize', () => { if (settings.touchMovement == null) applyTouchMovement(); });
 
@@ -2275,7 +2289,10 @@ function moveDragTarget(pKey, dx, dy) {
 // Joystick — minimal-latency using Pointer Events + setPointerCapture.
 // Geometry is cached on layout changes (not per-touch), and input objects are
 // reused to avoid GC allocations in the hot path.
-function setupJoystick(areaId, knobId, pKey) {
+function setupJoystick(areaId, knobId, pKeyOf) {
+  // pKeyOf: 'p1' or 'p2', or a function that says whose it is when a finger comes down (the bottom panel
+  // belongs to whichever side the player takes against the computer)
+  let pKey = typeof pKeyOf === 'function' ? pKeyOf() : pKeyOf;
   const area = document.getElementById(areaId);
   const knob = document.getElementById(knobId);
   if (!area || !knob) return;
@@ -2316,12 +2333,15 @@ function setupJoystick(areaId, knobId, pKey) {
     if (externalControls) return;
     if (active) return; // already tracking a pointer
     active = true;
+    if (typeof pKeyOf === 'function') pKey = pKeyOf();
     area.setPointerCapture(e.pointerId);
     audio.init(); audio.resume();
     if (touchMovement() === 'drag') {
       const board = canvas.getBoundingClientRect();
+      const pad = area.getBoundingClientRect();
       const player = pKey === 'p1' ? player1 : player2;
-      dragScale = CANVAS_SIZE / Math.max(1, board.width) * DRAG_GAIN;
+      dragScale = Math.max(CANVAS_SIZE / Math.max(1, board.width) * DRAG_GAIN,
+        CANVAS_SIZE / 2 / Math.max(1, pad.width) * PAD_GAIN);
       lastX = e.clientX; lastY = e.clientY;
       dragTarget[pKey] = { x: player.cx, y: player.cy, released: false, ticksAfterRelease: 0 };
       dragging = true;
@@ -2381,21 +2401,66 @@ function setupJoystick(areaId, knobId, pKey) {
   area.style.touchAction = 'none';
 }
 
-function setupRotateBtn(btnId, key) {
+function setupRotateBtn(btnId, keyOf) {
   const btn = document.getElementById(btnId);
   if (!btn) return;
+  let key = typeof keyOf === 'function' ? keyOf() : keyOf;
   btn.style.touchAction = 'none';
   btn.addEventListener('pointerdown', e => {
     if (externalControls) return;
     hapticFeedback('confirm');
     e.stopPropagation();
     btn.setPointerCapture(e.pointerId);
+    if (typeof keyOf === 'function') key = keyOf();
     mobileRotate[key] = true; btn.classList.add('pressed');
   });
   const up = () => { mobileRotate[key] = false; btn.classList.remove('pressed'); };
   btn.addEventListener('pointerup', up);
   btn.addEventListener('pointercancel', up);
   btn.addEventListener('lostpointercapture', up);
+}
+
+// Keys: on-screen arrow keys, held like the keyboard's. Each finger holds the key it is on, and may slide
+// to the next one without lifting; two fingers on two arrows go diagonally.
+function setupTouchKeys(blockId, pKeyOf) {
+  const block = document.getElementById(blockId);
+  if (!block) return;
+  const keyEls = Array.from(block.querySelectorAll('.tkey'));
+  const fingers = new Map(); // pointerId -> direction
+  let pKey = typeof pKeyOf === 'function' ? pKeyOf() : pKeyOf;
+  function dirAt(x, y) {
+    for (const k of keyEls) {
+      const r = k.getBoundingClientRect();
+      if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return k.dataset.dir;
+    }
+    return null;
+  }
+  function sync() {
+    const held = new Set(fingers.values());
+    for (const dir of Object.keys(touchKeys[pKey])) touchKeys[pKey][dir] = held.has(dir);
+    for (const k of keyEls) k.classList.toggle('pressed', held.has(k.dataset.dir));
+  }
+  block.style.touchAction = 'none';
+  block.addEventListener('pointerdown', e => {
+    if (externalControls) return;
+    e.preventDefault();
+    if (typeof pKeyOf === 'function' && !fingers.size) pKey = pKeyOf();
+    try { block.setPointerCapture(e.pointerId); } catch (err) { }
+    audio.init(); audio.resume();
+    fingers.set(e.pointerId, dirAt(e.clientX, e.clientY));
+    sync();
+  });
+  block.addEventListener('pointermove', e => {
+    if (!fingers.has(e.pointerId)) return;
+    const dir = dirAt(e.clientX, e.clientY);
+    if (dir !== fingers.get(e.pointerId)) { fingers.set(e.pointerId, dir); sync(); }
+  });
+  const up = e => { if (fingers.delete(e.pointerId)) sync(); };
+  block.addEventListener('pointerup', up);
+  block.addEventListener('pointercancel', up);
+  block.addEventListener('lostpointercapture', up);
+  window.addEventListener('blur', () => { fingers.clear(); sync(); });
+  block.addEventListener('contextmenu', e => e.preventDefault());
 }
 
 // ==================== KEYBINDING UI ====================
@@ -2754,9 +2819,12 @@ function handleOptionChange(groupId, value) {
       const lbl2 = document.getElementById('ai2-difficulty-label');
       if (lbl2) lbl2.textContent = value === 'aivsai' ? 'Night AI Difficulty' : 'AI Difficulty';
 
-      document.body.classList.toggle('p1-ai', value === 'aivsai');
-      document.body.classList.toggle('p2-ai', value === 'ai' || value === 'aivsai');
-      document.body.classList.toggle('ai-mode', value === 'ai' || value === 'aivsai');
+      document.getElementById('side-options').classList.toggle('hidden', value !== 'ai');
+      applyAIClasses();
+      break;
+    case 'side-select':
+      settings.humanSide = value === 'night' ? 'night' : 'day';
+      applyAIClasses();
       break;
     case 'difficulty-select': settings.ai1Difficulty = value; break;
     case 'difficulty2-select': settings.aiDifficulty = value; break;
@@ -2812,6 +2880,23 @@ function makeBall(x, y, dx, dy, team) {
   }; // for physics power shot
 }
 
+// Who the computer plays: both sides in AI vs AI; against the computer, the side the player did not take.
+function isAIPlayer(pKey) {
+  if (settings.mode === 'aivsai') return true;
+  if (settings.mode !== 'ai') return false;
+  return pKey === (settings.humanSide === 'night' ? 'p1' : 'p2');
+}
+// The player's own side against the computer (also in 2 players, player 1's: the bottom panel's owner).
+function soloKey() { return settings.mode === 'ai' && settings.humanSide === 'night' ? 'p2' : 'p1'; }
+function applyAIClasses() {
+  document.body.classList.toggle('p1-ai', isAIPlayer('p1'));
+  document.body.classList.toggle('p2-ai', isAIPlayer('p2'));
+  document.body.classList.toggle('ai-mode', settings.mode !== '2p');
+  // 'solo': one player against the computer, on 'human-night' or Day's side
+  document.body.classList.toggle('solo', settings.mode === 'ai');
+  document.body.classList.toggle('human-night', settings.mode === 'ai' && settings.humanSide === 'night');
+}
+
 function startGame() {
   clearTimeout(gameoverTimeout);
   gameoverTimeout = null;
@@ -2823,9 +2908,7 @@ function startGame() {
   document.getElementById('keybind-overlay').classList.add('hidden');
   document.getElementById('settings-overlay').classList.add('hidden');
   document.body.classList.add('game-active');
-  document.body.classList.toggle('p1-ai', settings.mode === 'aivsai');
-  document.body.classList.toggle('p2-ai', settings.mode !== '2p');
-  document.body.classList.toggle('ai-mode', settings.mode !== '2p');
+  applyAIClasses();
 
   // For 2P mode on mobile, attempt to force landscape to avoid overlapping controls
   if (settings.mode === '2p' && hasTouch && screen.orientation && screen.orientation.lock) {
@@ -2972,10 +3055,12 @@ window.PongGame = Object.freeze({
   },
   start(options = {}) {
     if (options.mode !== undefined && !['ai', '2p', 'aivsai'].includes(options.mode)) throw new RangeError('Unknown game mode');
+    if (options.side !== undefined && !['day', 'night'].includes(options.side)) throw new RangeError('Unknown side');
     if (options.difficulty !== undefined && !Object.prototype.hasOwnProperty.call(AI_SKILL, options.difficulty)) throw new RangeError('Unknown AI difficulty');
     if (options.duration !== undefined && (!Number.isFinite(options.duration) || options.duration <= 0)) throw new RangeError('Duration must be positive seconds');
     if (options.winCondition !== undefined && !['combined', 'timed', 'domination'].includes(options.winCondition)) throw new RangeError('Unknown win condition');
     if (options.mode !== undefined) handleOptionChange('mode-select', options.mode);
+    if (options.side !== undefined) handleOptionChange('side-select', options.side);
     if (options.difficulty !== undefined) settings.aiDifficulty = settings.ai1Difficulty = options.difficulty;
     if (options.duration !== undefined) settings.duration = options.duration;
     if (options.winCondition !== undefined) settings.winCondition = options.winCondition;
@@ -2999,13 +3084,16 @@ function initJoysticks() {
   joysticksInitialized = true;
   setupJoystick('joystick-p1', 'knob-p1', 'p1');
   setupJoystick('joystick-p2', 'knob-p2', 'p2');
-  setupJoystick('joystick-p1b', 'knob-p1b', 'p1'); // bottom panel (AI mode)
+  setupJoystick('joystick-p1b', 'knob-p1b', soloKey); // bottom panel (AI mode): the player's side
+  setupTouchKeys('keys-p1', 'p1');
+  setupTouchKeys('keys-p2', 'p2');
+  setupTouchKeys('keys-p1b', soloKey);
   setupRotateBtn('rot-p1-ccw', 'p1ccw');
   setupRotateBtn('rot-p1-cw', 'p1cw');
   setupRotateBtn('rot-p2-ccw', 'p2ccw');
   setupRotateBtn('rot-p2-cw', 'p2cw');
-  setupRotateBtn('rot-p1b-ccw', 'p1ccw'); // bottom panel rotate
-  setupRotateBtn('rot-p1b-cw', 'p1cw');
+  setupRotateBtn('rot-p1b-ccw', () => soloKey() + 'ccw'); // bottom panel rotate
+  setupRotateBtn('rot-p1b-cw', () => soloKey() + 'cw');
 }
 if (touchMode) initJoysticks();
 

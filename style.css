@@ -230,7 +230,7 @@ body.is-small-screen #made {
 
 /* Semantic Player Control Visibility: Hide panels when controlled by AI */
 body.p1-ai #mobile-panel-left,
-body.p1-ai #mobile-panel-bottom {
+body.p1-ai.p2-ai #mobile-panel-bottom {
   display: none !important;
 }
 
@@ -300,7 +300,7 @@ body.is-mobile.has-fine-pointer.game-active.ai-mode #progression-bar {
   display: flex !important;
 }
 
-body.is-mobile.has-fine-pointer.game-active.ai-mode:not(.p1-ai) #mobile-panel-bottom {
+body.is-mobile.has-fine-pointer.game-active.solo #mobile-panel-bottom {
   display: grid !important;
   position: fixed;
   bottom: 72px;
@@ -363,6 +363,41 @@ body.touch-drag .joystick-area.dragging {
   background-color: rgba(var(--ui-accent-rgb), 0.12);
 }
 body.touch-drag .joystick-knob { display: none; }
+
+/* Keys (game.js touchMovement): on-screen arrow keys in the joystick's place, an inverted T held like the
+   keyboard's (game.js setupTouchKeys) */
+.touch-keys { display: none; }
+body.touch-arrows .joystick-area { display: none !important; }
+body.touch-arrows .touch-keys {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 4px;
+  width: 120px;
+  height: 80px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.tkey {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14%;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  background-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font: bold 16px system-ui, sans-serif;
+  text-shadow: 0 1px 2px #000;
+  pointer-events: none;
+}
+/* held: Material Design 3's pressed state, a layer of the key's content colour at 10 % (the key does not move) */
+.tkey.pressed { background-image: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1)); }
+.tkey[data-dir="up"] { grid-column: 2; grid-row: 1; }
+.tkey[data-dir="left"] { grid-column: 1; grid-row: 2; }
+.tkey[data-dir="down"] { grid-column: 2; grid-row: 2; }
+.tkey[data-dir="right"] { grid-column: 3; grid-row: 2; }
 
 .joystick-knob {
   width: 24px;
@@ -545,7 +580,7 @@ body.is-mobile:not(.has-fine-pointer).game-active #made {
     display: none;
   }
 
-  body.is-mobile:not(.has-fine-pointer).game-active.ai-mode:not(.p1-ai) #mobile-panel-bottom {
+  body.is-mobile:not(.has-fine-pointer).game-active.solo #mobile-panel-bottom {
     display: grid;
     position: fixed;
     bottom: 72px;
@@ -823,6 +858,8 @@ body.is-mobile:not(.has-fine-pointer).game-active #made {
   }
 
   /* AI mode landscape — touch only */
+  /* (the player's own side: Day's on the left, or Night's on the right) */
+  body.is-mobile:not(.has-fine-pointer).game-active.ai-mode.human-night #mobile-panel-right,
   body.is-mobile:not(.has-fine-pointer).game-active.ai-mode #mobile-panel-left {
     display: grid;
   }
