@@ -217,6 +217,50 @@ body.is-small-screen #made {
 }
 
 /* ==================== TOUCH CONTROLS ==================== */
+/* One player's controls, as Boom Buds' Keys: on the player's left the two rotate keys, keycaps 1.25 keys wide stacked one above the other; one
+   key gap further the movement control, the same rectangle in every mode: the arrow keys in an inverted T, the
+   stick, or the pad (as high as the rotate keys' stack, as wide as the arrow keys). Seen from the player: turned at a
+   side of the screen, the whole panel is turned with them. Boom Buds' proportions (touch.ts keyPitch: a key gap of
+   0.17 of the pitch, the action keys 1.25 pitches less a gap wide, the arrows one gap further, the rows aligned) on
+   Boom Buds' Keys on the car, in millimetres (fingers are the same on every screen):
+   game.js sizeTouchControls sets --key, --key-gap, --key-wide and --stick for the screen on a phone, a tablet and the
+   car, and --stick-gap: the stick stands further from the rotate keys than a key gap, as far as the room allows up to
+   the older version's spacing; upright, --stick-after: the room at the stick's right, the stick within the arrow keys'
+   panel (game.js touchKeySizes). The sizes here stay where touch is off and on a laptop with
+   a mouse. */
+body {
+  --key: 44px;
+  --key-gap: 9px;
+  --key-wide: 57px;
+  --stick: 97px;
+  --stick-gap: var(--key-gap);
+  --stick-after: 0px;
+  --cluster-w: calc(3 * var(--key) + 2 * var(--key-gap));
+  --cluster-h: calc(2 * var(--key) + var(--key-gap));
+  --panel-pad: 4px;
+  /* the movement control's size: the stick (never smaller than the keys' block: game.js), the pad and the arrow
+     keys the keys' block */
+  --move-w: var(--stick);
+  --move-h: var(--stick);
+  /* the gap between the rotate keys and the movement control: the stick's own, the key gap for the pad and keys */
+  --move-gap: var(--stick-gap);
+  /* the room after the movement control (the player's right): the stick's own upright, none for the pad and keys */
+  --move-after: var(--stick-after);
+  /* the panel's size: across, its height seen from the player (on the screen's width at a side); along, its width;
+     the panel holds its controls and no more, so that they stand centred where the panel is centred */
+  --pad-across: calc(var(--panel-pad) + (var(--move-h) - var(--cluster-h)) / 2);
+  --pad-w: calc(var(--move-h) + 2 * var(--panel-pad));
+  --pad-long: calc(var(--key-wide) + var(--move-gap) + var(--move-w) + var(--move-after) + 2 * var(--panel-pad));
+}
+
+body.touch-drag,
+body.touch-arrows {
+  --move-w: var(--cluster-w);
+  --move-h: var(--cluster-h);
+  --move-gap: var(--key-gap);
+  --move-after: 0px;
+}
+
 .mobile-panel {
   display: none;
   flex-direction: column;
@@ -238,16 +282,16 @@ body.p2-ai #mobile-panel-right {
   display: none !important;
 }
 
-/* Standard control pad: buttons col 1 (left), joystick col 2 (right) — rotated per orientation */
+/* Standard control pad: rotate keys col 1 (left), movement col 2 (right) — rotated per orientation */
 body.is-mobile.game-active .mobile-panel {
   display: grid;
   width: auto;
-  grid-template-columns: auto auto;
-  grid-template-rows: 1fr 1fr;
-  gap: 14px 12px;
+  grid-template-columns: var(--key-wide) var(--move-w);
+  grid-template-rows: var(--key) var(--key);
+  gap: var(--key-gap) var(--move-gap);
   align-items: center;
   justify-items: center;
-  padding: 6px 10px;
+  padding: var(--pad-across) calc(var(--panel-pad) + var(--move-after)) var(--pad-across) var(--panel-pad);
 }
 
 body.is-mobile.game-active .mobile-panel .rot-btn-top {
@@ -265,25 +309,26 @@ body.is-mobile.game-active .mobile-panel .joystick-area {
   grid-column: 2;
 }
 
-/* Premium 'large-scale' controls component system */
-body.is-mobile.game-active .mobile-panel.large-controls {
-  gap: 14px 80px;
+/* The controls' sizes in a match (every screen, both orientations): the stick Boom Buds' (--stick), the pad and the
+   keys as large as the arrow keys' block */
+body.is-mobile.game-active .mobile-panel .joystick-area {
+  width: var(--stick);
+  height: var(--stick);
 }
 
-body.is-mobile.game-active .mobile-panel.large-controls .joystick-area {
-  width: 84px;
-  height: 84px;
+body.is-mobile.game-active.touch-drag .mobile-panel .joystick-area {
+  width: var(--cluster-w);
+  height: var(--cluster-h);
 }
 
-body.is-mobile.game-active .mobile-panel.large-controls .joystick-knob {
-  width: 36px;
-  height: 36px;
+body.is-mobile.game-active .mobile-panel .joystick-knob {
+  width: calc(0.4 * var(--stick));
+  height: calc(0.4 * var(--stick));
 }
 
-body.is-mobile.game-active .mobile-panel.large-controls .rot-btn {
-  width: 62px;
-  height: 62px;
-  font-size: 24px;
+body.is-mobile.game-active .mobile-panel .rot-btn {
+  width: var(--key-wide);
+  height: var(--key);
 }
 
 
@@ -316,7 +361,8 @@ body.is-mobile.has-fine-pointer.game-active.ai-mode #game-wrapper {
   align-items: center !important;
   justify-content: center !important;
   padding-top: 0 !important;
-  padding-bottom: 220px !important;
+  /* the board with its HUD in the middle of the height above the controls (72 px off the foot, --pad-w tall) */
+  padding-bottom: calc(72px + var(--pad-w)) !important;
 }
 
 body.is-mobile.has-fine-pointer.game-active.ai-mode #container {
@@ -341,25 +387,40 @@ body.is-mobile.has-fine-pointer.game-active.ai-mode #pongCanvas {
 
 /* Base AI Mode hiding: ensure right panel is always hidden in solo matches */
 
+/* The keys' look, one family for every control (flat, as Material Design 3, no shadows): Pong's own, the dark teal glass of its first joystick and rotate
+   buttons with the theme's accent on the edge,
+   the glyphs and icons in the HUD's #D9E8E3. Held or touched: a layer of that ink at 10 % and a brighter edge, nothing
+   moves. The theme (Cyber, Sunset, Coral) comes through --ui-accent-rgb. */
+body {
+  --key-face: rgba(23, 43, 54, 0.40);
+  --key-face-flat: rgba(23, 43, 54, 0.25);
+  --key-edge: 2px solid rgba(var(--ui-accent-rgb), 0.40);
+  --key-edge-on: rgba(var(--ui-accent-rgb), 0.85);
+  --key-ink: #D9E8E3;
+  --key-press: linear-gradient(rgba(217, 232, 227, 0.10), rgba(217, 232, 227, 0.10));
+}
+
 .joystick-area {
   width: 56px;
   height: 56px;
+  box-sizing: border-box;
   border-radius: 50%;
-  background: rgba(23, 43, 54, 0.25);
-  border: 2px solid rgba(var(--ui-accent-rgb), 0.4);
+  background-color: var(--key-face-flat);
+  border: var(--key-edge);
   position: relative;
   touch-action: none;
 }
 
-/* Drag (game.js touchMovement): the joystick's area is a touch pad, dotted like one */
+/* Drag (game.js touchMovement): the joystick's area is a touch pad, dotted in the accent like one */
 body.touch-drag .joystick-area {
-  border-radius: 16px;
+  border-radius: calc(0.14 * var(--key));
   background-image: radial-gradient(rgba(var(--ui-accent-rgb), 0.35) 1.5px, transparent 2px);
   background-size: 14px 14px;
   background-position: center;
 }
+/* touched: the accent's tint and a brighter edge */
 body.touch-drag .joystick-area.dragging {
-  border-color: rgba(var(--ui-accent-rgb), 0.85);
+  border-color: var(--key-edge-on);
   background-color: rgba(var(--ui-accent-rgb), 0.12);
 }
 body.touch-drag .joystick-knob { display: none; }
@@ -370,30 +431,42 @@ body.touch-drag .joystick-knob { display: none; }
 body.touch-arrows .joystick-area { display: none !important; }
 body.touch-arrows .touch-keys {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(2, 1fr);
-  gap: 4px;
-  width: 120px;
-  height: 80px;
+  grid-template-columns: repeat(3, var(--key));
+  grid-template-rows: repeat(2, var(--key));
+  gap: var(--key-gap);
+  width: var(--cluster-w);
+  height: var(--cluster-h);
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }
-.tkey {
+/* in the panel the movement control stands beside both rotate keys, its rows on theirs */
+body.is-mobile.game-active .mobile-panel .touch-keys {
+  grid-row: 1 / 3;
+  grid-column: 2;
+}
+.tkey,
+.rot-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 14%;
-  border: 2px solid rgba(255, 255, 255, 0.5);
-  background-color: rgba(255, 255, 255, 0.16);
-  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.45);
-  color: #fff;
-  font: bold 16px system-ui, sans-serif;
-  text-shadow: 0 1px 2px #000;
+  box-sizing: border-box;
+  border-radius: calc(0.14 * var(--key));
+  border: var(--key-edge);
+  background-color: var(--key-face);
+  box-shadow: none;
+  color: var(--key-ink);
+  font: bold calc(0.36 * var(--key)) system-ui, sans-serif;
+  text-shadow: none;
   pointer-events: none;
 }
-/* held: Material Design 3's pressed state, a layer of the key's content colour at 10 % (the key does not move) */
-.tkey.pressed { background-image: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1)); }
+/* held: Material Design 3's pressed state, a layer of the key's ink at 10 % (the key does not move) */
+.tkey.pressed,
+.rot-btn.pressed,
+.rot-btn:active {
+  background-image: var(--key-press);
+  border-color: var(--key-edge-on);
+}
 .tkey[data-dir="up"] { grid-column: 2; grid-row: 1; }
 .tkey[data-dir="left"] { grid-column: 1; grid-row: 2; }
 .tkey[data-dir="down"] { grid-column: 2; grid-row: 2; }
@@ -412,30 +485,24 @@ body.touch-arrows .touch-keys {
   will-change: transform;
 }
 
-.rotate-btns {
-  display: flex;
-  gap: 16px;
-}
-
+/* the rotate keys: keycaps like the arrows, 1.25 keys wide (a button, so it takes its own presses), their icons as
+   heavy as the arrows' glyphs */
 .rot-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: rgba(23, 43, 54, 0.4);
-  border: 2px solid rgba(var(--ui-accent-rgb), 0.35);
-  color: #D9E8E3;
-  font-size: 16px;
+  width: var(--key-wide);
+  height: var(--key);
+  padding: 0;
   cursor: pointer;
   touch-action: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.rot-btn:active,
-.rot-btn.pressed {
-  background: rgba(var(--ui-accent-rgb), 0.5);
+.rot-btn svg {
+  width: calc(0.5 * var(--key));
+  height: calc(0.5 * var(--key));
+  stroke-width: 2.5;
+  filter: none;
+  pointer-events: none;
 }
 
 /* Side HUD bars — hidden by default, shown in landscape in-game */
@@ -443,50 +510,264 @@ body.touch-arrows .touch-keys {
   display: none;
 }
 
-#fullscreen-btn {
-  display: none;
-  position: fixed;
-  top: 6px;
-  left: 6px;
-  z-index: 20;
-  background: rgba(23, 43, 54, 0.7);
-  border: 1px solid rgba(var(--ui-accent-rgb), 0.4);
-  color: #D9E8E3;
-  font-size: 18px;
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  cursor: pointer;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
+/* ==================== CORNER KEYS ==================== */
+/* With touch controls (game.js syncCornerKeys; Back pauses, so no corner keys in a match;
+   an iPhone's or iPad's home-screen web app, which has no Back, pauses on a tap on the board): on the main and
+   game-over screens (body.corner-menu) the extra key alone at the top right (data-extra: a host app's key, else full
+   screen; none: no key); in a match in the car (body.corner-match, game.js carCornerKeys: its top right is free in
+   every car layout) the extra key above the pause key, a line between them. Flush in the corner : a small key of Pong's own key family, flat: no shadow and no outline, its one inner corner rounded
+   like a key, the icon in the HUD's ink at 85 %. Under the corner Pong's page is at its darkest, where the keys' own
+   dark face would vanish: the face is the ink at 10 % instead, never the background's own colour.
+   The tokens on :root (and body, which carries the theme) are for a host's own corner key to copy. */
+:root,
+body {
+  --ck-face: rgba(217, 232, 227, 0.10);
+  --ck-ink: rgba(217, 232, 227, 0.85);
+  --ck-radius: 7px;
+  --ck-press: rgba(217, 232, 227, 0.10);
+  --ck-divider: rgba(var(--ui-accent-rgb), 0.20);
 }
 
-body.is-mobile.game-active #fullscreen-btn {
+body {
+  --ck-w: 56px;
+  --ck-h: 48px;
+  /* the layout's safe-area insets (game.js sizeTouchControls; in the turned layout, the screen's seen from the player) */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+}
+
+#corner-keys {
+  display: none;
+  flex-direction: column;
+  position: fixed;
+  top: var(--safe-t);
+  right: var(--safe-r);
+  z-index: 20;
+  overflow: hidden;
+  background: var(--ck-face);
+  border-bottom-left-radius: var(--ck-radius);
+  box-shadow: none;
+}
+
+body.is-mobile.corner-menu #corner-keys,
+body.is-mobile.game-active.corner-match #corner-keys {
   display: flex;
 }
 
-#pause-btn {
+/* the pause key: only in a match in the car */
+#corner-keys [data-corner="pause"] {
   display: none;
-  position: fixed;
-  top: 6px;
-  left: 40px;
-  z-index: 20;
-  background: rgba(23, 43, 54, 0.7);
-  border: 1px solid rgba(var(--ui-accent-rgb), 0.4);
-  color: #D9E8E3;
-  font-size: 18px;
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  cursor: pointer;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
 }
 
-body.is-mobile.game-active #pause-btn {
+body.is-mobile.game-active.corner-match:not(.corner-menu) #corner-keys [data-corner="pause"] {
   display: flex;
+}
+
+/* a line between the two keys, the accent at 20 %, 12 px short of either end */
+#corner-keys:not([data-extra="none"]) [data-corner="pause"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 1px;
+  background: var(--ck-divider);
+}
+
+#corner-keys button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ck-w);
+  height: var(--ck-h);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--ck-ink);
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* touch keys: no focus ring after a tap (browsers before :focus-visible, Chromium 83 among them, draw one) */
+#corner-keys button:focus {
+  outline: none;
+}
+
+#corner-keys[data-extra="none"] [data-corner="extra"] {
+  display: none;
+}
+
+/* the icons: thin line glyphs, 20 x 20 */
+#corner-keys button svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+
+/* pressed: a state layer of the ink over the key (nothing moves); hovered by a mouse, 8 % */
+#corner-keys button:active,
+#corner-keys button.pressed {
+  background: var(--ck-press);
+}
+
+@media (hover: hover) {
+  #corner-keys button:hover {
+    background: rgba(217, 232, 227, 0.08);
+  }
+
+  #corner-keys button:active,
+  #corner-keys button.pressed {
+    background: var(--ck-press);
+  }
+}
+
+/* The board-tap hint (game.js BOARD TAP PAUSES: an iPhone's or iPad's home-screen web app, which has no Back, pauses
+   on a tap on the board): the pause glyph on a key's face in the middle of the board as a match starts, gone within
+   2 s; the face dark and the glyph light, so that it shows on Day's and Night's colours alike (it stands on the line
+   between them). It takes no touches. */
+#board-hint {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  width: 72px;
+  height: 72px;
+  margin: -36px 0 0 -36px;
+  border-radius: 14px;
+  align-items: center;
+  justify-content: center;
+  background: rgba(23, 43, 54, 0.5);
+  color: rgba(217, 232, 227, 0.9);
+  pointer-events: none;
+  opacity: 0;
+}
+
+#board-hint.show {
+  display: flex;
+  animation: board-hint 2s ease-in forwards;
+}
+
+#board-hint svg {
+  display: block;
+  width: 40px;
+  height: 40px;
+}
+
+@keyframes board-hint {
+  0%, 55% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* The pause menu's own extra key (game.js syncPauseScreenKey): its last button, the icon before the label */
+#pause-screen-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#pause-screen-icon {
+  display: inline-flex;
+  margin-right: 8px;
+}
+
+#pause-screen-icon svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+/* In landscape the board fills the height, as wide as the screen leaves it: two players' gutters hold the side bars
+   (40 px); against the computer the HUD is under the board. A touch laptop's solo board stands in the middle in
+   either orientation. */
+body:not(.upright).is-mobile.game-active #pongCanvas {
+  max-height: calc(100vw - 80px);
+}
+
+body:not(.upright).is-mobile.game-active.ai-mode #pongCanvas {
+  max-height: 100vw;
+}
+
+body.is-mobile.has-fine-pointer.game-active.ai-mode #pongCanvas {
+  max-height: 100vw;
+}
+
+/* Upright (body.upright, game.js syncUpright: the screen is portrait, or a single player's match is drawn upright
+   turned on a landscape screen, body.turned) the sizes of the layout's own width and height are var(--vw) and
+   var(--vh), a hundredth of each (game.js sets them from the window: on a turned screen they are swapped). */
+body {
+  --vw: 1vw;
+  --vh: 1vh;
+}
+
+/* AI vs AI upright: the board spans the width. Centred, the board's top is at (80vh - 100vw - 40px) / 2 (under it
+   the HUD and progress bar, 40 px, and 20vh); where that is above the screen's top, the board is smaller by the
+   difference and comes down as much: its foot stays put. */
+body.upright.is-mobile:not(.has-fine-pointer).game-active.ai-mode {
+  --top-short: max(0px, calc((100 * var(--vw) + 40px - 80 * var(--vh)) / 2));
+}
+
+body.upright.is-mobile:not(.has-fine-pointer).game-active.ai-mode #container {
+  margin-top: var(--top-short);
+}
+
+body.upright.is-mobile:not(.has-fine-pointer).game-active.ai-mode #pongCanvas {
+  max-width: calc(100 * var(--vw) - var(--top-short));
+}
+
+/* One player upright (game.js touchKeySizes, sizeTouchControls): the board at the top (--solo-board: the full width
+   on a phone), its HUD and progress bar under it (42 px), the controls centred
+   at the foot (their visible bottom --solo-foot off it: half a key to a key, plus the safe area), the same space above
+   the board and under its HUD, a fifth of a key at least (--solo-top: the board's top). The fallback,
+   before game.js sets them: the full width, at most 600 px. */
+body.upright.is-mobile:not(.has-fine-pointer).game-active.ai-mode.solo #container {
+  width: var(--solo-board, min(calc(100 * var(--vw)), 600px));
+  max-width: none;
+  /* the board and its HUD fill the layout's height with these margins, so that the wrapper's centring keeps them */
+  margin: var(--solo-top, 48px) auto calc(100 * var(--vh) - var(--solo-top, 48px) - var(--solo-board, 0px) - 42px);
+}
+
+body.upright.is-mobile:not(.has-fine-pointer).game-active.ai-mode.solo #pongCanvas {
+  width: 100%;
+  max-width: none;
+}
+
+/* the HUD and the progress bar under the board, 42 px in all: 10 + 20 + 6 + 6 */
+body.upright.is-mobile:not(.has-fine-pointer).game-active.solo #hud {
+  height: 20px;
+  margin-top: 10px;
+}
+
+body.upright.is-mobile:not(.has-fine-pointer).game-active.solo #progression-bar {
+  height: 6px;
+  margin-top: 6px;
+}
+
+/* Turned (game.js syncUpright): a single player's upright layout on a landscape screen where the browser cannot
+   lock the screen upright, turned a quarter so that it reads upright once the device is turned: its foot (the
+   controls) at the screen's right edge on a landscape-primary screen (its natural bottom on the right), at the left
+   on a landscape-secondary one. Everything in a match is in #game-wrapper, which then is the frame of its fixed
+   parts (the controls, the corner keys); game.js maps touches through the turn. */
+body.turned #game-wrapper {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: calc(100 * var(--vw));
+  height: calc(100 * var(--vh));
+  transform-origin: 0 0;
+  transform: translate(0, calc(100 * var(--vw))) rotate(-90deg);
+  /* the page's shading turns with it: dark at the player's top, as on an upright screen */
+  background: linear-gradient(to bottom, #172b36 0%, #d9e8e3 100%);
+}
+
+body.turned.turned-secondary #game-wrapper {
+  transform: translate(calc(100 * var(--vh)), 0) rotate(90deg);
 }
 
 /* Hide gear button on mobile/touch (pause menu has settings access) */
@@ -506,382 +787,402 @@ body.is-mobile:not(.has-fine-pointer).game-active #made {
 }
 
 /* ==================== PORTRAIT MOBILE IN-GAME ==================== */
-@media (orientation: portrait) {
 
-  /* --- Layout: applies to all mobile/touch-active devices --- */
-  body.is-mobile.game-active #made {
-    display: none;
-  }
+/* --- Layout: applies to all mobile/touch-active devices --- */
+body.upright.is-mobile.game-active #made {
+  display: none;
+}
 
-  body.is-mobile.game-active #game-wrapper {
-    flex-direction: row;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: center;
-    align-content: center;
-    gap: 0;
-  }
+body.upright.is-mobile.game-active #game-wrapper {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  align-content: center;
+  gap: 0;
+}
 
-  body.is-mobile.game-active #container {
-    width: 100%;
-    max-width: 600px;
-    padding: 0;
-    margin: 0 auto 20vh auto;
-    flex: 0 0 auto;
-    order: 0;
-    height: auto;
-  }
+body.upright.is-mobile.game-active #container {
+  width: 100%;
+  max-width: 600px;
+  padding: 0;
+  margin: 0 auto calc(20 * var(--vh)) auto;
+  flex: 0 0 auto;
+  order: 0;
+  height: auto;
+}
 
-  body.is-mobile.game-active #pongCanvas {
-    margin-top: 0;
-  }
+body.upright.is-mobile.game-active #pongCanvas {
+  margin-top: 0;
+}
 
-  body.is-mobile.game-active .side-hud-bar {
-    display: none !important;
-  }
+body.upright.is-mobile.game-active .side-hud-bar {
+  display: none !important;
+}
 
-  /* --- Touch controls: only when touch enabled --- */
-  body.is-mobile.game-active #mobile-panel-left {
-    order: 1;
-    margin-left: 26px;
-    position: fixed;
-    bottom: 72px;
-    left: 0;
-  }
+/* --- Touch controls: only when touch enabled --- */
+body.upright.is-mobile.game-active #mobile-panel-left {
+  order: 1;
+  margin-left: 26px;
+  position: fixed;
+  bottom: 72px;
+  left: 0;
+}
 
-  body.is-mobile.game-active #mobile-panel-right {
-    order: 2;
-    margin-right: 26px;
-    position: fixed;
-    bottom: 72px;
-    right: 0;
-  }
+body.upright.is-mobile.game-active #mobile-panel-right {
+  order: 2;
+  margin-right: 26px;
+  position: fixed;
+  bottom: 72px;
+  right: 0;
+}
 
-  /* Standard portrait sizes (applied to 2P mode side-panels if not overridden) */
-  body.is-mobile.game-active .mobile-panel:not(.large-controls) .joystick-area {
-    width: 62px;
-    height: 62px;
-  }
+/* AI mode touch controls: hide side panels and use centered bottom panel (Mobile Only) */
+body.upright.is-mobile:not(.has-fine-pointer).game-active.ai-mode #mobile-panel-left,
+body.upright.is-mobile:not(.has-fine-pointer).game-active.ai-mode #mobile-panel-right {
+  display: none;
+}
 
-  body.is-mobile.game-active .mobile-panel:not(.large-controls) .joystick-knob {
-    width: 26px;
-    height: 26px;
-  }
+body.upright.is-mobile:not(.has-fine-pointer).game-active.solo #mobile-panel-bottom {
+  display: grid;
+  position: fixed;
+  bottom: calc(var(--solo-foot, 72px) - var(--panel-pad));
+  left: 50%;
+  transform: translateX(-50%);
+}
 
-  body.is-mobile.game-active .mobile-panel:not(.large-controls) .rot-btn {
-    width: 48px;
-    height: 48px;
-    font-size: 19px;
-  }
-
-  /* AI mode touch controls: hide side panels and use centered bottom panel (Mobile Only) */
-  body.is-mobile:not(.has-fine-pointer).game-active.ai-mode #mobile-panel-left,
-  body.is-mobile:not(.has-fine-pointer).game-active.ai-mode #mobile-panel-right {
-    display: none;
-  }
-
-  body.is-mobile:not(.has-fine-pointer).game-active.solo #mobile-panel-bottom {
-    display: grid;
-    position: fixed;
-    bottom: 72px;
-    left: 50%;
-    transform: translateX(-50%);
-  }
-
-  body.is-mobile:not(.has-fine-pointer).game-active.ai-mode #container {
-    width: auto;
-    max-width: 100%;
-  }
+body.upright.is-mobile:not(.has-fine-pointer).game-active.ai-mode #container {
+  width: auto;
+  max-width: 100%;
 }
 
 /* ===== LANDSCAPE MOBILE IN-GAME (touch enabled) ===== */
-@media (orientation: landscape) {
 
-  /* --- ALL TOUCH: same standard grid as portrait, rotated per player ---
-     Standard layout: buttons col 1, joystick col 2 (buttons-left, joystick-right).
-     Left player faces right: rotate 90° CW → joystick at bottom (player's right), buttons at top (player's left).
-     Right player faces left: rotate 90° CCW → joystick at bottom (player's right), buttons at top (player's left). */
-  /* --- PREMIUM CONTROL COMPONENT: Standard layout for side panels --- */
-  body.is-mobile.game-active #mobile-panel-left,
-  body.is-mobile.game-active #mobile-panel-right {
-    display: grid;
-    flex-shrink: 0;
-    gap: 14px 80px;
-  }
+/* --- ALL TOUCH: same standard grid as portrait, rotated per player ---
+   Standard layout: buttons col 1, joystick col 2 (buttons-left, joystick-right).
+   Left player faces right: rotate 90° CW → joystick at bottom (player's right), buttons at top (player's left).
+   Right player faces left: rotate 90° CCW → joystick at bottom (player's right), buttons at top (player's left). */
+/* --- PREMIUM CONTROL COMPONENT: Standard layout for side panels --- */
+body:not(.upright).is-mobile.game-active #mobile-panel-left,
+body:not(.upright).is-mobile.game-active #mobile-panel-right {
+  display: grid;
+  flex-shrink: 0;
+}
 
-  /* Side panel hiding handled by p2-ai class */
+/* Side panel hiding handled by p2-ai class */
 
-  /* Control sizes for all premium panels (both orientations) */
-  body.is-mobile.game-active #mobile-panel-left .joystick-area,
-  body.is-mobile.game-active #mobile-panel-right .joystick-area,
-  body.is-mobile.game-active.ai-mode #mobile-panel-bottom .joystick-area {
-    width: 84px;
-    height: 84px;
-  }
+/* Pin panels to screen edges and rotate. The panel turned at a side is --pad-w wide on screen (its height before
+   it is turned: the stack of two rotate keys, the stick, pad or keys beside them, in every mode; its controls
+   --move-h of it, 4 px in) and stands --pad-inset from the screen's edge (game.js touchKeySizes: half a key under the controls at least, a key at most; a fifth of a key at least between them and the side
+   bar's items; the room under them more than half a key only while the room above is as large). --bar-reach: the
+   side bar's items from the board, 38 px (the bar's 40 less its 2 px padding: the power-up pills fill its text
+   column); one player's, the board itself. --pad-free: the room the controls leave between the screen's edge and
+   those items; the foot, the room under the controls, is half of it less a fifth of a key, between half a key and a
+   key; the board, the full height where it can, is as large as leaves half a key and a fifth (--pad-board).
+   The last translate centres each panel on the screen's height, the player's left to right, and puts the outer
+   edge of the turned panel at --pad-inset (half its height). */
+body:not(.upright).is-mobile:not(.has-fine-pointer).game-active {
+  --bar-reach: 38px;
+  --pad-board: calc(var(--move-h) + 0.7 * var(--key) + var(--bar-reach));
+  --board: min(100vh, calc(100vw - 2 * var(--pad-board)));
+  --pad-free: calc((100vw - var(--board)) / 2 - var(--bar-reach) - var(--move-h));
+  --pad-inset: calc(clamp(calc(0.5 * var(--key)), calc((var(--pad-free) - 0.2 * var(--key)) / 2), var(--key)) - var(--panel-pad));
+}
 
-  body.is-mobile.game-active #mobile-panel-left .joystick-knob,
-  body.is-mobile.game-active #mobile-panel-right .joystick-knob,
-  body.is-mobile.game-active.ai-mode #mobile-panel-bottom .joystick-knob {
-    width: 36px;
-    height: 36px;
-  }
+body:not(.upright).is-mobile:not(.has-fine-pointer).game-active.solo {
+  --bar-reach: 0px;
+  --board: min(calc(100vh - 26px), calc(100vw - 2 * var(--pad-board)));
+}
 
-  body.is-mobile.game-active #mobile-panel-left .rot-btn,
-  body.is-mobile.game-active #mobile-panel-right .rot-btn,
-  body.is-mobile.game-active.ai-mode #mobile-panel-bottom .rot-btn {
-    width: 62px;
-    height: 62px;
-    font-size: 24px;
-  }
+body:not(.upright).is-mobile:not(.has-fine-pointer).game-active:not(.ai-mode) #pongCanvas,
+body:not(.upright).is-mobile:not(.has-fine-pointer).game-active.solo #pongCanvas {
+  max-height: calc(100vw - 2 * var(--pad-board));
+}
 
-  /* --- Orientation Overrides --- */
-  body.is-mobile.game-active .mobile-panel:not(.large-controls) {
-    /* Lower gap for small orientation-specific panels */
-    gap: 14px 12px;
-  }
+/* a board that gave way stands in the middle of the height, its side bars as tall as it */
+body:not(.upright).is-mobile:not(.has-fine-pointer).game-active #container {
+  justify-content: center;
+}
 
-  /* Pin panels to screen edges and rotate. translateX pushes them to the right from the player's perspective */
-  body.is-mobile:not(.has-fine-pointer).game-active #mobile-panel-left {
-    position: fixed;
-    left: 0px;
-    /* changed from 22px to compensate for rotated box dimensions */
-    top: 50%;
-    transform: translateY(-50%) rotate(90deg) translateX(30px);
-  }
+body:not(.upright).is-mobile:not(.has-fine-pointer).game-active:not(.ai-mode) .side-hud-bar {
+  height: min(100%, calc(100vw - 2 * var(--pad-board)));
+}
 
-  body.is-mobile:not(.has-fine-pointer).game-active #mobile-panel-right {
-    position: fixed;
-    right: 0px;
-    /* changed from 22px to compensate for rotated box dimensions */
-    top: 50%;
-    transform: translateY(-50%) rotate(-90deg) translateX(30px);
-  }
+body:not(.upright).is-mobile:not(.has-fine-pointer).game-active #mobile-panel-left {
+  position: fixed;
+  left: var(--pad-inset);
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(90deg) translate(0, -50%);
+}
 
-  /* --- Layout: applies to ALL small screens (touch on or off) --- */
-  body.is-small-screen.game-active #game-wrapper {
-    align-items: center;
-  }
+body:not(.upright).is-mobile:not(.has-fine-pointer).game-active #mobile-panel-right {
+  position: fixed;
+  right: var(--pad-inset);
+  top: 50%;
+  transform: translate(50%, -50%) rotate(-90deg) translate(0, -50%);
+}
 
-  body.is-small-screen.game-active #container {
-    width: auto;
-    max-width: none;
-    flex: 0 0 auto;
-    height: 100%;
-    padding: 0;
-  }
+/* --- Layout: applies to ALL small screens (touch on or off) --- */
+body:not(.upright).is-small-screen.game-active #game-wrapper {
+  align-items: center;
+}
 
-  body.is-small-screen.game-active #pongCanvas {
-    width: auto;
-    height: 100%;
-    aspect-ratio: 1 / 1;
-    margin-top: 0;
-  }
+body:not(.upright).is-small-screen.game-active #container {
+  width: auto;
+  max-width: none;
+  flex: 0 0 auto;
+  height: 100%;
+  padding: 0;
+}
 
-  /* Hide center HUD + progress bar — side HUD bars replace them */
-  body.is-small-screen.game-active #hud {
-    display: none !important;
-  }
+body:not(.upright).is-small-screen.game-active #pongCanvas {
+  width: auto;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  margin-top: 0;
+}
 
-  body.is-small-screen.game-active #progression-bar {
-    display: none !important;
-  }
+/* Hide center HUD + progress bar — side HUD bars replace them */
+body:not(.upright).is-small-screen.game-active #hud {
+  display: none !important;
+}
 
-  /* Side HUD bars: 2-column grid — progress bar inner, text outer */
-  body.is-small-screen.game-active .side-hud-bar {
-    display: grid;
-    flex-shrink: 0;
-    flex-grow: 0;
-    grid-template-rows: auto 1fr auto;
-    gap: 2px;
-    padding: 4px 0;
-    height: 100%;
-    font-family: monospace;
-    font-size: 10px;
-    color: #D9E8E3;
-  }
+body:not(.upright).is-small-screen.game-active #progression-bar {
+  display: none !important;
+}
 
-  /* Left bar: [text | prog] — 5px gap between prog and canvas */
-  body.is-small-screen.game-active #side-hud-bar-left {
-    grid-template-columns: auto 6px;
-    column-gap: 3px;
-    padding-left: 2px;
-    padding-right: 5px;
-  }
+/* Side HUD bars: 2-column grid — progress bar inner, text outer */
+body:not(.upright).is-small-screen.game-active .side-hud-bar {
+  display: grid;
+  flex-shrink: 0;
+  flex-grow: 0;
+  grid-template-rows: auto 1fr auto;
+  gap: 2px;
+  padding: 4px 0;
+  height: 100%;
+  font-family: monospace;
+  font-size: 10px;
+  color: #D9E8E3;
+}
 
-  body.is-small-screen.game-active #side-hud-bar-left .side-score {
-    grid-column: 1;
-    grid-row: 1;
-  }
+/* Left bar: [text | prog] — 5px gap between prog and canvas */
+body:not(.upright).is-small-screen.game-active #side-hud-bar-left {
+  grid-template-columns: auto 6px;
+  column-gap: 3px;
+  padding-left: 2px;
+  padding-right: 5px;
+}
 
-  body.is-small-screen.game-active #side-hud-bar-left .side-timer {
-    grid-column: 1;
-    grid-row: 2;
-  }
+body:not(.upright).is-small-screen.game-active #side-hud-bar-left .side-score {
+  grid-column: 1;
+  grid-row: 1;
+}
 
-  body.is-small-screen.game-active #side-hud-bar-left .side-powerups {
-    grid-column: 1;
-    grid-row: 3;
-  }
+body:not(.upright).is-small-screen.game-active #side-hud-bar-left .side-timer {
+  grid-column: 1;
+  grid-row: 2;
+}
 
-  body.is-small-screen.game-active #side-hud-bar-left .side-prog-track {
-    grid-column: 2;
-    grid-row: 1 / 4;
-  }
+body:not(.upright).is-small-screen.game-active #side-hud-bar-left .side-powerups {
+  grid-column: 1;
+  grid-row: 3;
+}
 
-  /* Right bar: [prog | text] — 5px gap between prog and canvas */
-  body.is-small-screen.game-active #side-hud-bar-right {
-    grid-template-columns: 6px auto;
-    column-gap: 3px;
-    padding-right: 2px;
-    padding-left: 5px;
-  }
+body:not(.upright).is-small-screen.game-active #side-hud-bar-left .side-prog-track {
+  grid-column: 2;
+  grid-row: 1 / 4;
+}
 
-  body.is-small-screen.game-active #side-hud-bar-right .side-prog-track {
-    grid-column: 1;
-    grid-row: 1 / 4;
-  }
+/* Right bar: [prog | text] — 5px gap between prog and canvas */
+body:not(.upright).is-small-screen.game-active #side-hud-bar-right {
+  grid-template-columns: 6px auto;
+  column-gap: 3px;
+  padding-right: 2px;
+  padding-left: 5px;
+}
 
-  body.is-small-screen.game-active #side-hud-bar-right .side-score {
-    grid-column: 2;
-    grid-row: 1;
-  }
+body:not(.upright).is-small-screen.game-active #side-hud-bar-right .side-prog-track {
+  grid-column: 1;
+  grid-row: 1 / 4;
+}
 
-  body.is-small-screen.game-active #side-hud-bar-right .side-timer {
-    grid-column: 2;
-    grid-row: 2;
-  }
+body:not(.upright).is-small-screen.game-active #side-hud-bar-right .side-score {
+  grid-column: 2;
+  grid-row: 1;
+}
 
-  body.is-small-screen.game-active #side-hud-bar-right .side-powerups {
-    grid-column: 2;
-    grid-row: 3;
-  }
+body:not(.upright).is-small-screen.game-active #side-hud-bar-right .side-timer {
+  grid-column: 2;
+  grid-row: 2;
+}
 
-  body.is-small-screen.game-active .side-hud-bar .side-score {
-    font-weight: bold;
-    font-size: 12px;
-    white-space: nowrap;
-  }
+body:not(.upright).is-small-screen.game-active #side-hud-bar-right .side-powerups {
+  grid-column: 2;
+  grid-row: 3;
+}
 
-  body.is-small-screen.game-active .side-hud-bar .side-timer {
-    font-size: 10px;
-    font-weight: bold;
-    white-space: nowrap;
-  }
+body:not(.upright).is-small-screen.game-active .side-hud-bar .side-score {
+  font-weight: bold;
+  font-size: 12px;
+  white-space: nowrap;
+}
 
-  body.is-small-screen.game-active .side-hud-bar .side-powerups {
-    display: flex;
-    gap: 2px;
-    flex-direction: column;
-  }
+body:not(.upright).is-small-screen.game-active .side-hud-bar .side-timer {
+  font-size: 10px;
+  font-weight: bold;
+  white-space: nowrap;
+}
 
-  /* Touch ON: players face short edges, so rotate text vertically */
-  body.is-small-screen.is-mobile.game-active .side-hud-bar .side-score {
-    writing-mode: vertical-rl;
-    align-self: start;
-  }
+body:not(.upright).is-small-screen.game-active .side-hud-bar .side-powerups {
+  display: flex;
+  gap: 2px;
+  flex-direction: column;
+}
 
-  body.is-small-screen.is-mobile.game-active .side-hud-bar .side-timer {
-    writing-mode: vertical-rl;
-    align-self: center;
-  }
+/* Touch ON: players face short edges, so rotate text vertically */
+body:not(.upright).is-small-screen.is-mobile.game-active .side-hud-bar .side-score {
+  writing-mode: vertical-rl;
+  align-self: start;
+}
 
-  body.is-small-screen.is-mobile.game-active .side-hud-bar .side-powerups {
-    writing-mode: vertical-rl;
-    align-self: end;
-    flex-direction: row;
-    align-items: center;
-  }
+body:not(.upright).is-small-screen.is-mobile.game-active .side-hud-bar .side-timer {
+  writing-mode: vertical-rl;
+  align-self: center;
+}
 
-  body.is-small-screen.is-mobile.game-active #side-hud-bar-right .side-score,
-  body.is-small-screen.is-mobile.game-active #side-hud-bar-right .side-timer,
-  body.is-small-screen.is-mobile.game-active #side-hud-bar-right .side-powerups {
-    transform: rotate(180deg);
-  }
+body:not(.upright).is-small-screen.is-mobile.game-active .side-hud-bar .side-powerups {
+  writing-mode: vertical-rl;
+  align-self: end;
+  flex-direction: row;
+  align-items: center;
+}
 
-  body.is-small-screen.game-active .side-hud-bar .side-prog-track {
-    width: 6px;
-    border-radius: 0;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.15);
-    margin: -4px 0;
-    /* negate parent's 4px top/bottom padding so prog track is full height */
-    align-self: stretch;
-  }
+body:not(.upright).is-small-screen.is-mobile.game-active #side-hud-bar-right .side-score,
+body:not(.upright).is-small-screen.is-mobile.game-active #side-hud-bar-right .side-timer,
+body:not(.upright).is-small-screen.is-mobile.game-active #side-hud-bar-right .side-powerups {
+  transform: rotate(180deg);
+}
 
-  body.is-small-screen.game-active .side-hud-bar .vprog-day {
-    background: #D9E8E3;
-    transition: height 0.3s;
-  }
+body:not(.upright).is-small-screen.game-active .side-hud-bar .side-prog-track {
+  width: 6px;
+  border-radius: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.15);
+  margin: -4px 0;
+  /* negate parent's 4px top/bottom padding so prog track is full height */
+  align-self: stretch;
+}
 
-  body.is-small-screen.game-active .side-hud-bar .vprog-night {
-    background: #114C5A;
-    transition: height 0.3s;
-  }
+body:not(.upright).is-small-screen.game-active .side-hud-bar .vprog-day {
+  background: #D9E8E3;
+  transition: height 0.3s;
+}
 
-  body.is-small-screen.game-active .side-hud-bar.prog-hidden .side-prog-track {
-    display: none;
-  }
+body:not(.upright).is-small-screen.game-active .side-hud-bar .vprog-night {
+  background: #114C5A;
+  transition: height 0.3s;
+}
 
-  /* --- Touch controls only --- */
-  body.is-mobile:not(.has-fine-pointer).game-active #made {
-    display: none;
-  }
+body:not(.upright).is-small-screen.game-active .side-hud-bar.prog-hidden .side-prog-track {
+  display: none;
+}
 
-  body.is-mobile:not(.has-fine-pointer).game-active .joystick-area,
-  body.is-mobile:not(.has-fine-pointer).game-active.ai-mode #mobile-panel-bottom .joystick-area {
-    width: 84px;
-    height: 84px;
-  }
+/* --- Touch controls only --- */
+body:not(.upright).is-mobile:not(.has-fine-pointer).game-active #made {
+  display: none;
+}
 
-  body.is-mobile:not(.has-fine-pointer).game-active .joystick-knob,
-  body.is-mobile:not(.has-fine-pointer).game-active.ai-mode #mobile-panel-bottom .joystick-knob {
-    width: 36px;
-    height: 36px;
-  }
+/* AI mode landscape — touch only */
+/* (the player's own side: Day's on the left, or Night's on the right) */
+body:not(.upright).is-mobile:not(.has-fine-pointer).game-active.ai-mode.human-night #mobile-panel-right,
+body:not(.upright).is-mobile:not(.has-fine-pointer).game-active.ai-mode #mobile-panel-left {
+  display: grid;
+}
 
-  body.is-mobile:not(.has-fine-pointer).game-active .rot-btn,
-  body.is-mobile:not(.has-fine-pointer).game-active.ai-mode #mobile-panel-bottom .rot-btn {
-    width: 62px;
-    height: 62px;
-    font-size: 24px;
-  }
+body:not(.upright).is-mobile:not(.has-fine-pointer).game-active.ai-mode .side-hud-bar {
+  display: none !important;
+}
 
-  /* Move top-left buttons just to the left of the DAY score in landscape */
-  body.is-mobile:not(.has-fine-pointer).game-active #fullscreen-btn {
-    left: max(6px, calc(50dvw - 50dvh - 110px));
-  }
+body:not(.upright).is-mobile:not(.has-fine-pointer).game-active.ai-mode #hud {
+  display: flex !important;
+  font-size: 11px;
+  margin-top: 4px;
+}
 
-  body.is-mobile:not(.has-fine-pointer).game-active #pause-btn {
-    left: max(46px, calc(50dvw - 50dvh - 72px));
-  }
+body:not(.upright).is-mobile:not(.has-fine-pointer).game-active.ai-mode #progression-bar {
+  display: flex !important;
+  margin-top: 2px;
+}
 
-  /* AI mode landscape — touch only */
-  /* (the player's own side: Day's on the left, or Night's on the right) */
-  body.is-mobile:not(.has-fine-pointer).game-active.ai-mode.human-night #mobile-panel-right,
-  body.is-mobile:not(.has-fine-pointer).game-active.ai-mode #mobile-panel-left {
-    display: grid;
-  }
+body:not(.upright).is-mobile:not(.has-fine-pointer).game-active.ai-mode #pongCanvas {
+  height: calc(100% - 26px);
+}
 
-  body.is-mobile:not(.has-fine-pointer).game-active.ai-mode .side-hud-bar {
-    display: none !important;
-  }
+/* ===== THE CAR (body.car-layout: window.CarEdition, a match with a player by touch; game.js carLayout) =====
+   The car's screen stands upright in front of both players: nothing is turned towards a player. The board (--car-board, --car-left off the screen's
+   left edge, --car-top off its top), its HUD and progress bar under it as one player's upright (42 px), no side bars.
+   Two players: the board centred at the top (as far down as the gap above the controls), the panels under it upright
+   in the bottom corners, Day's at the left and Night's at the right. One player: the board and its HUD the full
+   height, in the middle of the width beside their panel in their bottom corner. The controls --car-foot off the
+   screen's foot and --car-side off its side
+   (game.js touchKeySizes: half a key to a key, as upright; a fifth of a key at least between them and the HUD). */
+body.car-layout:not(.upright).is-mobile:not(.has-fine-pointer).game-active #game-wrapper {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
 
-  body.is-mobile:not(.has-fine-pointer).game-active.ai-mode #hud {
-    display: flex !important;
-    font-size: 11px;
-    margin-top: 4px;
-  }
+body.car-layout:not(.upright).is-mobile:not(.has-fine-pointer).game-active #container {
+  width: var(--car-board, 440px);
+  max-width: none;
+  height: auto;
+  flex: 0 0 auto;
+  padding: 0;
+  margin: var(--car-top, 10px) 0 0 var(--car-left, calc(50vw - 220px));
+  justify-content: flex-start;
+}
 
-  body.is-mobile:not(.has-fine-pointer).game-active.ai-mode #progression-bar {
-    display: flex !important;
-    margin-top: 2px;
-  }
+body.car-layout:not(.upright).is-mobile:not(.has-fine-pointer).game-active #pongCanvas {
+  width: 100%;
+  height: var(--car-board, 440px);
+  max-height: none;
+  margin-top: 0;
+}
 
-  body.is-mobile:not(.has-fine-pointer).game-active.ai-mode #pongCanvas {
-    height: calc(100% - 26px);
-  }
+body.car-layout:not(.upright).is-mobile:not(.has-fine-pointer).game-active .side-hud-bar {
+  display: none !important;
+}
+
+body.car-layout:not(.upright).is-mobile:not(.has-fine-pointer).game-active #hud {
+  display: flex !important;
+  height: 20px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+body.car-layout:not(.upright).is-mobile:not(.has-fine-pointer).game-active #progression-bar {
+  display: flex !important;
+  height: 6px;
+  margin-top: 6px;
+}
+
+body.car-layout:not(.upright).is-mobile:not(.has-fine-pointer).game-active #mobile-panel-left,
+body.car-layout:not(.upright).is-mobile:not(.has-fine-pointer).game-active #mobile-panel-right {
+  position: fixed;
+  top: auto;
+  bottom: calc(var(--car-foot, 24px) - var(--panel-pad));
+  transform: none;
+}
+
+body.car-layout:not(.upright).is-mobile:not(.has-fine-pointer).game-active #mobile-panel-left {
+  left: calc(var(--car-side, 24px) - var(--panel-pad));
+  right: auto;
+}
+
+body.car-layout:not(.upright).is-mobile:not(.has-fine-pointer).game-active #mobile-panel-right {
+  left: auto;
+  right: calc(var(--car-side, 24px) - var(--panel-pad));
 }
 
 /* ===== LANDSCAPE DESKTOP TOUCH (has-fine-pointer + touch enabled) ===== */
@@ -912,39 +1213,19 @@ body.is-mobile:not(.has-fine-pointer).game-active #made {
     margin-top: auto;
   }
 
-  /* Panel positioning — same as mobile landscape */
+  /* Panel positioning — as on a touch screen, each in the middle of the height */
   body.is-mobile.has-fine-pointer.game-active #mobile-panel-left {
     position: fixed;
     left: 0px;
     top: 50%;
-    transform: translateY(-50%) rotate(90deg) translateX(30px);
+    transform: translateY(-50%) rotate(90deg);
   }
 
   body.is-mobile.has-fine-pointer.game-active #mobile-panel-right {
     position: fixed;
     right: 0px;
     top: 50%;
-    transform: translateY(-50%) rotate(-90deg) translateX(30px);
-  }
-
-  /* Control sizes — same as mobile landscape */
-  body.is-mobile.has-fine-pointer.game-active .joystick-area,
-  body.is-mobile.has-fine-pointer.game-active.ai-mode #mobile-panel-bottom .joystick-area {
-    width: 84px;
-    height: 84px;
-  }
-
-  body.is-mobile.has-fine-pointer.game-active .joystick-knob,
-  body.is-mobile.has-fine-pointer.game-active.ai-mode #mobile-panel-bottom .joystick-knob {
-    width: 36px;
-    height: 36px;
-  }
-
-  body.is-mobile.has-fine-pointer.game-active .rot-btn,
-  body.is-mobile.has-fine-pointer.game-active.ai-mode #mobile-panel-bottom .rot-btn {
-    width: 62px;
-    height: 62px;
-    font-size: 24px;
+    transform: translateY(-50%) rotate(-90deg);
   }
 
   /* In AI mode on desktop touch, hide side HUDs and use standard top HUD */
@@ -1207,6 +1488,20 @@ body:not(.game-active) #menu {
   right: 0;
   bottom: 0;
   background: linear-gradient(to bottom, #172b36 0%, #d9e8e3 100%);
+}
+
+/* Settings and key bindings opened from the menu: on the whole screen like the menu, and over it (in a match they
+   stand over the board). Else they stood in the board's narrower column, the menu showing around and through them. */
+body:not(.game-active) #settings-overlay,
+body:not(.game-active) #keybind-overlay {
+  position: fixed;
+  z-index: 11;
+  background: linear-gradient(to bottom, #172b36 0%, #d9e8e3 100%);
+}
+
+/* A match played by touch resumes with its Back or Resume: no "ESC to resume" there */
+body.is-mobile #pause-hint {
+  display: none;
 }
 
 .menu-content {

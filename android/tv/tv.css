@@ -77,8 +77,8 @@ body.pong-tv #game-wrapper #container #progression-bar {
 body.pong-tv #game-wrapper #container #progression-bar[style*="display: none"],
 body.pong-tv:not(.game-active) #game-wrapper #container #progression-bar,
 body.pong-tv:not(.game-active) #game-wrapper #container #hud { display: none !important; }
-.pong-tv .mobile-panel, .pong-tv .side-hud-bar, .pong-tv #fullscreen-btn,
-.pong-tv #pause-btn, .pong-tv #gear-btn, .pong-tv #container > .overlay { display: none !important; }
+.pong-tv .mobile-panel, .pong-tv .side-hud-bar, .pong-tv #corner-keys,
+.pong-tv #gear-btn, .pong-tv #container > .overlay { display: none !important; }
 .pong-tv #made { display: none; }
 .pong-tv #tv-root { position: fixed; inset: 0; z-index: 500; }
 .pong-tv #tv-root:empty { pointer-events: none; }

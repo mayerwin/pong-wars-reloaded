@@ -38,11 +38,13 @@ function loadRenderer(width = 800, height = width, dpr = 1, observeResize = true
   };
   function element(id) {
     if (elements.has(id)) return elements.get(id);
-    const classes = new Set(id === 'menu' ? [] : ['hidden']);
+    const classes = new Set(id === 'menu' ? [] : ['hidden']), attributes = new Map();
     const el = {...events(), id, style:{}, dataset:{}, className:'', textContent:'',
       classList: {add(...values) { values.forEach(v=>classes.add(v)); }, remove(...values) { values.forEach(v=>classes.delete(v)); },
         contains:value=>classes.has(value), toggle(value,on=!classes.has(value)) { if (on) classes.add(value); else classes.delete(value); }},
       querySelector:selector=>element(id+selector), querySelectorAll:()=>[],
+      setAttribute(name,value) { attributes.set(name,String(value)); }, getAttribute:name=>attributes.has(name) ? attributes.get(name) : null,
+      removeAttribute(name) { attributes.delete(name); },
       getContext:()=>ctx,
       getBoundingClientRect() {
         if (id === 'pongCanvas') { reads++; return {left:0,top:0,right:rect.width,bottom:rect.height,...rect}; }

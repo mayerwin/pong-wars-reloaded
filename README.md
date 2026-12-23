@@ -41,7 +41,7 @@ HTML5 Canvas, CSS and vanilla JavaScript, without any dependency.
   enemy racket, and piercing balls that cut straight through enemy land.
 - **Three ways to win:** dominate 80% of the board, lead when the clock runs out, or whichever comes first.
 - **Emergency rescue:** three times per match, pull your nearest ball back to your racket.
-- **Plays anywhere:** keyboard on a computer, an on-screen joystick on phones and tablets, and gamepads, the TV
+- **Plays anywhere:** keyboard on a computer, an on-screen joystick, touch pad or arrow keys on phones and tablets, and gamepads, the TV
   remote, keyboards or mice on Android TV and Google TV.
 - **Three colour themes**, arcade menu music, sound cues, particles and screen shake, each with its own switch.
 
@@ -50,7 +50,7 @@ HTML5 Canvas, CSS and vanilla JavaScript, without any dependency.
 | | Where | How to start | Controls |
 |---|---|---|---|
 | 💻 | **Computer**<br>Windows, macOS, Linux, ChromeOS | Open **[mayerwin.github.io/pong-wars-reloaded](https://mayerwin.github.io/pong-wars-reloaded/)** in any modern browser | Keyboard, two players |
-| 📱 | **Phone or tablet**<br>Android, iPhone, iPad | Open the same address. *Add to Home screen* gives it an icon and the full screen | On-screen joystick and rotation buttons |
+| 📱 | **Phone or tablet**<br>Android, iPhone, iPad | Open the same address. *Add to Home screen* gives it an icon and the full screen | On-screen joystick, drag pad or arrow keys, with rotation keys; one or two players |
 | 📺 | **TV**<br>Android TV, Google TV | The app, in a free beta on Google Play: [three steps](#play-on-a-tv) | Gamepads, TV remote, keyboard or mouse; one or two players |
 | 🛠️ | **Your own copy** | Run `npx serve` in this folder ([Development](#development)) | Same as the website |
 
@@ -79,9 +79,12 @@ win condition, and the duration (click the timer label during setup for any valu
 | Rotate left | <kbd>A</kbd> | <kbd>,</kbd> |
 | Rotate right | <kbd>Q</kbd> | <kbd>.</kbd> |
 
-**Pause** with <kbd>Esc</kbd> or the pause button in the HUD; the HUD also has a fullscreen button. Every key can
-be changed in **Settings > Configure Keys**. On phones and tablets, side-panel joysticks come with rotation
-buttons.
+**Pause** with <kbd>Esc</kbd>. Every key can be changed in **Settings > Configure Keys**. On phones and tablets,
+**Settings > Touch Movement** chooses the joystick, a drag pad or arrow keys (not on a phone too small for them), each
+beside two rotation keys; a finger that lands just beside a key presses it. One player plays upright, two hold the
+device between them. **Back** (the browser's Back gesture or key) pauses a match; in an
+iPhone's or iPad's home-screen app, which has no Back, **tap the board**. A **full screen** key stands at the top right
+of the main screen where the browser allows it (exit full screen once there), and the pause menu has one too.
 
 - **Rotation:** a press snaps the racket 45 degrees; holding keeps snapping every few frames; both rotate
   buttons together set it back to vertical.

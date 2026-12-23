@@ -25,7 +25,7 @@ function loadGame(savedStorage = new Map()) {
   const elements = new Map();
   function element(id) {
     if (elements.has(id)) return elements.get(id);
-    const classes = new Set(id !== 'menu' ? ['hidden'] : []);
+    const classes = new Set(id !== 'menu' ? ['hidden'] : []), attributes = new Map();
     const result = {
       ...eventTarget(), id, style: {}, dataset: {}, className: '', textContent: '',
       classList: {
@@ -38,6 +38,9 @@ function loadGame(savedStorage = new Map()) {
       },
       querySelector(selector) { return element(id + selector); },
       querySelectorAll() { return []; },
+      setAttribute(name, value) { attributes.set(name, String(value)); },
+      getAttribute(name) { return attributes.has(name) ? attributes.get(name) : null; },
+      removeAttribute(name) { attributes.delete(name); },
       getContext() { return {}; },
     };
     elements.set(id, result);
@@ -295,23 +298,6 @@ test('touch movement: drag on a large touch screen, the joystick on a phone, unl
   assert.equal(game.run('touchMovement()'), 'drag');
 });
 
-test('drag on a small pad: a stroke across the pad crosses half the board', () => {
-  const game = loadGame();
-  game.api.start({ mode: '2p' });
-  game.run('settings.freeMovement = true; balls = []; settings.touchMovement = "drag"; ResizeObserver = class { observe() {} };');
-  const pad = game.element('joystick-p1');
-  pad.setPointerCapture = () => {};
-  pad.getBoundingClientRect = () => ({ width: 100, height: 100 });
-  game.element('pongCanvas').getBoundingClientRect = () => ({ width: 400, height: 400 });
-  game.run("setupJoystick('joystick-p1', 'knob-p1', 'p1')");
-  const y = () => game.api.getState().players[0].y;
-  const start = y();
-  pad.emit('pointerdown', { pointerId: 1, clientX: 50, clientY: 50 });
-  pad.emit('pointermove', { pointerId: 1, clientX: 50, clientY: 51 }); // 1 px x (800 / 2) / 100 = 4 units, more than 1 px x 800/400 x 1.5 = 3
-  game.run('updatePlayers()');
-  assert.equal(y(), start + 4);
-});
-
 test('keys: on-screen arrow keys move the racket as the keyboard does, a finger may slide to the next key', () => {
   const game = loadGame();
   game.api.start({ mode: '2p' });
@@ -363,32 +349,224 @@ test('against the computer the player may take Night: the computer then plays Da
   assert.equal(game.run("isAIPlayer('p1') || isAIPlayer('p2')"), false);
 });
 
-test('drag: the racket follows the finger at most at its speed, and stops when the finger stops', () => {
+// Touch pads and sticks in a minimal DOM: a pad or stick element with its place on the screen, and the board's.
+function touchArea(game, id, rect, board = { left: 300, top: 0, width: 400, height: 400 }) {
+  game.run('settings.freeMovement = true; balls = []; ResizeObserver = class { constructor(f) { this.f = f; } observe() { this.f(); } };');
+  const box = r => ({ ...r, right: r.left + r.width, bottom: r.top + r.height });
+  const area = game.element(id);
+  area.setPointerCapture = () => {};
+  area.getBoundingClientRect = () => box(rect);
+  area.closest = () => null;
+  game.element('pongCanvas').getBoundingClientRect = () => box(board);
+  return area;
+}
+
+test('stick response: a radial dead zone, full speed before the rim, a curve between them', () => {
+  const game = loadGame();
+  const speed = d => game.run(`stickSpeed(${d})`);
+  const [dead, full, curve] = game.run('[STICK_DEAD_ZONE, STICK_SATURATION, STICK_CURVE]');
+  assert.ok(dead >= 0.08 && dead <= 0.1 && full >= 0.85 && full <= 0.9 && curve >= 1.6 && curve <= 2);
+  assert.equal(speed(0), 0);
+  assert.equal(speed(dead), 0, 'nothing within the dead zone');
+  assert.ok(speed(dead + 0.01) > 0 && speed(dead + 0.01) < 0.01, 'the speed starts from 0 at its edge, no jump');
+  assert.equal(speed(full), 1);
+  assert.equal(speed(1), 1);
+  assert.ok(Math.abs(speed((dead + full) / 2) - Math.pow(0.5, curve)) < 1e-12, 'the curve halfway');
+  assert.ok(speed(0.5) > 0.25 && speed(0.5) < 0.4, 'about a third of full speed at half the radius');
+  for (let d = 0; d < 1; d += 0.01) assert.ok(speed(d + 0.01) >= speed(d), 'never slower further out');
+});
+
+test('stick: the speed follows the deflection, up to the keyboard\'s, from where the finger lands', () => {
   const game = loadGame();
   game.api.start({ mode: '2p' });
-  game.run('settings.freeMovement = true; balls = []; settings.touchMovement = "drag"; ResizeObserver = class { observe() {} };');
-  const pad = game.element('joystick-p1');
-  pad.setPointerCapture = () => {};
-  pad.getBoundingClientRect = () => ({ width: 400, height: 400 }); // a pad as large as the board
-  game.element('pongCanvas').getBoundingClientRect = () => ({ width: 400, height: 400 });
-  game.run("setupJoystick('joystick-p1', 'knob-p1', 'p1')");
-  const y = () => game.api.getState().players[0].y;
-  const start = y();
-  pad.emit('pointerdown', { pointerId: 1, clientX: 100, clientY: 100 });
-  game.run('updatePlayers()');
-  assert.equal(y(), start, 'touching the pad does not move the racket');
-  pad.emit('pointermove', { pointerId: 1, clientX: 100, clientY: 104 }); // 4 px x 800/400 x 1.5 = 12 units
-  game.run('updatePlayers()');
-  assert.equal(y(), start + 12);
-  pad.emit('pointermove', { pointerId: 1, clientX: 100, clientY: 204 }); // far more than the racket can follow
-  game.run('updatePlayers()');
-  assert.equal(y(), start + 24, 'no faster than the racket speed');
-  game.run('for (let i = 0; i < 20; i++) updatePlayers();');
-  assert.equal(y(), start + 12 + 36, 'the finger is at most 36 units ahead: the racket stops soon after it');
+  const area = touchArea(game, 'joystick-p1', { left: 0, top: 300, width: 100, height: 100 }); // radius 40
+  game.run("settings.touchMovement = 'stick'; setupJoystick('joystick-p1', 'knob-p1', 'p1')");
+  game.run('player1.cx = 400; player1.cy = 400;');
+  const step = () => { const x = game.run('player1.cx'), y = game.run('player1.cy'); game.run('updatePlayers()'); return [game.run('player1.cx') - x, game.run('player1.cy') - y]; };
+  area.emit('pointerdown', { pointerId: 1, clientX: 20, clientY: 320 }); // off the area's middle
+  assert.deepEqual(step(), [0, 0], 'a finger landing anywhere starts with the stick still');
+  area.emit('pointermove', { pointerId: 1, clientX: 30, clientY: 320 }); // a quarter of the radius
+  const [slow] = step();
+  area.emit('pointermove', { pointerId: 1, clientX: 44, clientY: 320 }); // 0.6 of the radius
+  const [faster] = step();
+  area.emit('pointermove', { pointerId: 1, clientX: 56, clientY: 320 }); // 0.9: full
+  const [full] = step();
+  assert.ok(slow > 0 && slow < faster && faster < full, `${slow} < ${faster} < ${full}`);
+  assert.ok(Math.abs(slow - 12 * game.run('stickSpeed(0.25)')) < 1e-9);
+  assert.equal(full, 12, 'full speed is the keyboard\'s');
+  area.emit('pointermove', { pointerId: 1, clientX: 30, clientY: 320 + 0.9 * 40 }); // a diagonal, as fast
+  const [dx, dy] = step();
+  assert.ok(Math.abs(Math.hypot(dx, dy) - 12) < 1e-9);
+  // far past the rim the centre follows the finger: turning back takes effect at once, not after the finger
+  // has come all the way back to where it first landed
+  area.emit('pointermove', { pointerId: 1, clientX: 200, clientY: 320 });
+  assert.equal(step()[0], 12);
+  area.emit('pointermove', { pointerId: 1, clientX: 180, clientY: 320 }); // 20 px back: slower at once
+  const [slower] = step();
+  assert.ok(slower > 0 && slower < 6, `${slower}`);
+  area.emit('pointermove', { pointerId: 1, clientX: 140, clientY: 320 }); // a radius and a half back: the other way
+  const [back] = step();
+  assert.ok(back < 0, 'moves back as soon as the finger is past the centre');
+  area.emit('pointerup', { pointerId: 1 });
+  assert.deepEqual(step().map(Math.abs), [0, 0], 'a lifted finger lets go');
+});
+
+test('drag pad mapping: the middle is the board\'s middle, the outer edge the walls', () => {
+  const game = loadGame();
+  const map = (u, edge = 'PAD_EDGE') => game.run(`padToBoard(${u}, ${edge}, 75, 725)`);
+  assert.equal(map(0.5), 400);
+  assert.equal(map(0), 75);
+  assert.equal(map(1), 725);
+  const edge = game.run('PAD_EDGE');
+  assert.ok(edge > 0 && edge <= 0.12);
+  assert.equal(map(edge), 75, 'the outer few percent stand for the wall');
+  assert.equal(map(1 - edge / 2), 725);
+  assert.ok(map(0.6) > 400 && map(0.6) < map(0.7));
+  assert.equal(map(0.25, 0), 75 + 0.25 * 650);
+});
+
+test('drag pad filter (One Euro): a resting finger\'s tremor is smoothed, a moving finger followed without lag', () => {
+  const game = loadGame();
+  const run = values => game.run(`(() => { const f = oneEuroFilter(DRAG_FILTER); return ${JSON.stringify(values)}.map(v => f.filter(v, 1 / 60)); })()`);
+  // at rest, 10 board units of tremor (1 CSS px on a small pad)
+  const rest = run(Array.from({ length: 120 }, (_, i) => 400 + (i % 2 ? 5 : -5))).slice(60);
+  assert.ok(Math.max(...rest) - Math.min(...rest) < 2, 'tremor of 10 shows as less than 2');
+  // a stroke across the board at 2000 units/s: the filter keeps up, behind by less than the racket moves in
+  // two ticks, where a plain low-pass as still at rest would be ten times further behind
+  const values = Array.from({ length: 24 }, (_, i) => 400 + i * 2000 / 60);
+  const lag = 400 + 23 * 2000 / 60 - run(values)[23];
+  const plain = 400 + 23 * 2000 / 60 - game.run(`(() => { const f = oneEuroFilter({ ...DRAG_FILTER, beta: 0 }); return ${JSON.stringify(values)}.map(v => f.filter(v, 1 / 60)); })()`)[23];
+  assert.ok(lag < 24 && lag * 10 < plain, `lag ${lag}, without beta ${plain}`);
+  // and it settles where the finger stops
+  const settle = run([...Array(10).fill(100), ...Array(120).fill(500)]);
+  assert.ok(Math.abs(settle.at(-1) - 500) < 0.5);
+});
+
+test('drag: from the pad\'s middle, one stroke to its edge sends the racket to the wall, at most at its speed', () => {
+  const game = loadGame();
+  game.api.start({ mode: '2p' });
+  const pad = touchArea(game, 'joystick-p1', { left: 0, top: 300, width: 100, height: 100 });
+  game.run("settings.touchMovement = 'drag'; setupJoystick('joystick-p1', 'knob-p1', 'p1')");
+  game.run('player1.cx = 100; player1.cy = 100;');
+  pad.emit('pointerdown', { pointerId: 1, clientX: 50, clientY: 350 }); // the pad's middle
+  let most = 0;
+  const tick = n => { for (let i = 0; i < n; i++) { const x = game.run('player1.cx'), y = game.run('player1.cy'); game.run('updatePlayers()'); most = Math.max(most, Math.hypot(game.run('player1.cx') - x, game.run('player1.cy') - y)); } };
+  tick(60);
+  assert.deepEqual([game.run('player1.cx'), game.run('player1.cy')], [400, 400], 'the board\'s middle');
+  pad.emit('pointermove', { pointerId: 1, clientX: 99, clientY: 350 }); // the right edge, without lifting
+  tick(60);
+  assert.equal(game.run('player1.cx'), 800 - 12.5, 'at the far wall');
+  pad.emit('pointermove', { pointerId: 1, clientX: 2, clientY: 398 }); // the bottom left corner
+  tick(120);
+  assert.deepEqual([game.run('player1.cx'), game.run('player1.cy')], [12.5, 725], 'in the corner');
+  assert.ok(most <= 12 + 1e-9, 'never faster than the keys');
+  // a quick tap: the racket finishes its way after the finger lifts, then the keys have it again
+  pad.emit('pointermove', { pointerId: 1, clientX: 50, clientY: 350 });
   pad.emit('pointerup', { pointerId: 1 });
-  game.run('updatePlayers()');
+  tick(80);
+  assert.deepEqual([game.run('player1.cx'), game.run('player1.cy')], [400, 400]);
   assert.equal(game.run('dragTarget.p1'), null, 'a lifted finger hands the racket back to the other controls');
   game.document.emit('keydown', { key: 'd' });
-  game.run('updatePlayers()');
-  assert.ok(y() > start + 48, 'the keys move it again');
+  tick(1);
+  assert.ok(game.run('player1.cy') > 400, 'the keys move it again (d: down)');
+});
+
+test('drag: a pad laid over the board sends the racket to the point under the finger', () => {
+  const game = loadGame();
+  game.api.start({ mode: '2p' });
+  const board = { left: 300, top: 0, width: 400, height: 400 };
+  const pad = touchArea(game, 'joystick-p1', { left: 300, top: 0, width: 200, height: 400 }, board); // the left half
+  game.run("settings.touchMovement = 'drag'; setupJoystick('joystick-p1', 'knob-p1', 'p1')");
+  pad.emit('pointerdown', { pointerId: 1, clientX: 400, clientY: 150 }); // board (200, 300)
+  game.run('for (let i = 0; i < 60; i++) updatePlayers();');
+  assert.deepEqual([game.run('player1.cx'), game.run('player1.cy')], [200, 300]);
+  pad.emit('pointermove', { pointerId: 1, clientX: 301, clientY: 2 }); // the top left corner: as far as it goes
+  game.run('for (let i = 0; i < 60; i++) updatePlayers();');
+  assert.deepEqual([game.run('player1.cx'), game.run('player1.cy')], [12.5, 75]);
+});
+
+
+// One player upright on a landscape screen that cannot be locked: the layout is drawn turned a quarter (style.css
+// body.turned), so fingers on the screen must act in the board's own frame. layout -> screen for a turn:
+// -90 (landscape-primary, the layout's foot at the right): (x, y) -> (y, H - x); 90: (x, y) -> (W - y, x).
+function turnedScreen(game, turn, W, H) {
+  Object.assign(game.window, { innerWidth: W, innerHeight: H });
+  game.run(`layoutTurn = ${turn}`);
+  const point = (x, y) => turn === -90 ? [y, H - x] : [W - y, x];
+  const rect = r => {
+    const [x1, y1] = point(r.left, r.top), [x2, y2] = point(r.left + r.width, r.top + r.height);
+    return { left: Math.min(x1, x2), top: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) };
+  };
+  return { point, rect };
+}
+
+test('turned upright layout: the stick moves the racket the way it is pushed as the player sees it', () => {
+  for (const turn of [-90, 90]) {
+    const game = loadGame();
+    game.api.start({ mode: '2p' });
+    const screen = turnedScreen(game, turn, 667, 375);
+    // the stick under the board in the layout (375 x 667), its middle at (250, 540)
+    const area = touchArea(game, 'joystick-p1', screen.rect({ left: 200, top: 490, width: 100, height: 100 }), screen.rect({ left: 56, top: 92, width: 263, height: 263 }));
+    game.run("settings.touchMovement = 'stick'; setupJoystick('joystick-p1', 'knob-p1', 'p1')");
+    game.run('player1.cx = 400; player1.cy = 400;');
+    const step = () => { const x = game.run('player1.cx'), y = game.run('player1.cy'); game.run('updatePlayers()'); return [game.run('player1.cx') - x, game.run('player1.cy') - y]; };
+    const push = (lx, ly) => { const [x, y] = screen.point(lx, ly); area.emit('pointermove', { pointerId: 1, clientX: x, clientY: y }); };
+    const [x0, y0] = screen.point(250, 540);
+    area.emit('pointerdown', { pointerId: 1, clientX: x0, clientY: y0 });
+    push(250, 500); // towards the board's top
+    assert.deepEqual(step(), [0, -12], `turn ${turn}: up`);
+    push(290, 540); // towards the layout's right
+    assert.deepEqual(step(), [12, 0], `turn ${turn}: right`);
+    area.emit('pointerup', { pointerId: 1 });
+  }
+});
+
+test('turned upright layout: the pad maps the finger to the board in the board\'s frame', () => {
+  for (const turn of [-90, 90]) {
+    const game = loadGame();
+    game.api.start({ mode: '2p' });
+    const screen = turnedScreen(game, turn, 667, 375);
+    const pad = touchArea(game, 'joystick-p1', screen.rect({ left: 113, top: 490, width: 150, height: 97 }), screen.rect({ left: 56, top: 92, width: 263, height: 263 }));
+    game.run("settings.touchMovement = 'drag'; setupJoystick('joystick-p1', 'knob-p1', 'p1')");
+    const finger = (type, lx, ly) => { const [x, y] = screen.point(lx, ly); pad.emit(type, { pointerId: 1, clientX: x, clientY: y }); };
+    const at = () => [game.run('player1.cx'), game.run('player1.cy')];
+    finger('pointerdown', 113 + 75, 490 + 48.5); // the pad's middle
+    game.run('for (let i = 0; i < 90; i++) updatePlayers();');
+    assert.deepEqual(at(), [400, 400], `turn ${turn}: the board's middle`);
+    finger('pointermove', 114, 491); // the pad's top left corner, as the player sees it
+    game.run('for (let i = 0; i < 120; i++) updatePlayers();');
+    assert.deepEqual(at(), [12.5, 75], `turn ${turn}: the board's top left corner`);
+    finger('pointerup', 114, 491);
+  }
+});
+
+test('turned upright layout: each arrow key is found where it is drawn and moves the racket the way it points', () => {
+  for (const turn of [-90, 90]) {
+    const game = loadGame();
+    game.api.start({ mode: '2p' });
+    game.run('settings.freeMovement = true; balls = []; settings.touchMovement = "keys";');
+    const screen = turnedScreen(game, turn, 667, 375);
+    const block = game.element('keys-p1');
+    block.setPointerCapture = () => {};
+    // the inverted T under the board in the layout, keys of 44 px
+    const keys = [['up', 200, 500], ['left', 150, 550], ['down', 200, 550], ['right', 250, 550]].map(([dir, left, top]) => {
+      const el = game.element('turned-key-' + dir);
+      el.dataset.dir = dir;
+      const r = screen.rect({ left, top, width: 44, height: 44 });
+      el.getBoundingClientRect = () => ({ ...r, right: r.left + r.width, bottom: r.top + r.height });
+      return el;
+    });
+    block.querySelectorAll = () => keys;
+    game.run("setupTouchKeys('keys-p1', 'p1')");
+    const pos = () => [game.run('player1.cx'), game.run('player1.cy')];
+    for (const [dir, lx, ly, moves] of [['up', 222, 522, [0, -1]], ['right', 272, 572, [1, 0]], ['down', 222, 572, [0, 1]], ['left', 172, 572, [-1, 0]]]) {
+      game.run('player1.cx = 400; player1.cy = 400;');
+      const [x, y] = screen.point(lx, ly);
+      block.emit('pointerdown', { pointerId: 3, clientX: x, clientY: y });
+      game.run('updatePlayers()');
+      const [x1, y1] = pos();
+      assert.deepEqual([Math.sign(x1 - 400), Math.sign(y1 - 400)], moves, `turn ${turn}: ${dir}`);
+      block.emit('pointerup', { pointerId: 3 });
+    }
+  }
 });

@@ -9,9 +9,11 @@ const root = path.join(__dirname, '../..');
 const source = fs.readFileSync(path.join(root, 'game.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 
-function loadWebsite({ storage = new Map(), native = false, nativeBridge = null, touch = false, vibration = true, feedbackUnlockDelayMs = 0 } = {}) {
+// landscape: the screen's orientation for touch layouts; setup(window, document): runs before the game script
+// (to add a browser API such as full screen); console.error calls are collected in errors.
+function loadWebsite({ storage = new Map(), native = false, nativeBridge = null, touch = false, landscape = false, vibration = true, feedbackUnlockDelayMs = 0, setup = null } = {}) {
   let now = 0, timeoutId = 0;
-  const timeouts = new Map(), elements = new Map(), musicInstances = [], feedbackInstances = [], vibrations = [], cues = [], feedbackCalls = [];
+  const timeouts = new Map(), elements = new Map(), musicInstances = [], feedbackInstances = [], vibrations = [], cues = [], feedbackCalls = [], errors = [];
   let document, window;
 
   function dispatch(node, type, fields = {}) {
@@ -81,7 +83,8 @@ function loadWebsite({ storage = new Map(), native = false, nativeBridge = null,
 
   function makeElement(tag) {
     const attributes = new Map(), classes = new Set();
-    const el = { ...eventTarget(), tagName: tag.toUpperCase(), children: [], style: {}, dataset: {}, textContent: '', value: '', disabled: false,
+    const style = { setProperty(name, value) { this[name] = String(value); }, removeProperty(name) { delete this[name]; }, getPropertyValue(name) { return this[name] || ''; } };
+    const el = { ...eventTarget(), tagName: tag.toUpperCase(), children: [], style, dataset: {}, textContent: '', value: '', disabled: false,
       get id() { return attributes.get('id') || ''; }, set id(value) { this.setAttribute('id', value); },
       get className() { return [...classes].join(' '); }, set className(value) { classes.clear(); String(value).split(/\s+/).filter(Boolean).forEach(item => classes.add(item)); },
       classList: {
@@ -99,6 +102,7 @@ function loadWebsite({ storage = new Map(), native = false, nativeBridge = null,
       },
       getAttribute(name) { if (name === 'class') return this.className; return attributes.get(name) ?? null; },
       hasAttribute(name) { return attributes.has(name); },
+      removeAttribute(name) { attributes.delete(name); if (name.startsWith('data-')) delete this.dataset[name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())]; },
       matches(selector) { return matches(this, selector); },
       closest(selector) { for (let node = this; node; node = node.parentNode) if (matches(node, selector)) return node; return null; },
       querySelectorAll(selector) { return descendants(this).filter(node => matches(node, selector)); },
@@ -109,7 +113,9 @@ function loadWebsite({ storage = new Map(), native = false, nativeBridge = null,
       set innerHTML(value) { this.children.forEach(removeIds); this.children = []; parseHTML(String(value), this); },
       click() { if (!this.disabled) return dispatch(this, 'click'); },
       focus() { if (!this.disabled) { document.activeElement = this; dispatch(this, 'focusin'); } },
-      getContext: () => ({}), getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100 }),
+      // (the touch controls' keys have no place until a test gives them one)
+      getContext: () => ({}), getBoundingClientRect: () => (matches(el, '.tkey') || matches(el, '.rot-btn')
+        ? { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 } : { left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100 }),
       setPointerCapture() {}, releasePointerCapture() {},
     };
     return el;
@@ -139,7 +145,7 @@ function loadWebsite({ storage = new Map(), native = false, nativeBridge = null,
     play(kind) { feedbackCalls.push(kind); if (!this.enabled || !this.volume || this.background) return Promise.resolve(false); cues.push(kind); return Promise.resolve(true); }
     suspend() { this.background = true; } resume() { this.background = false; } dispose() { this.background = true; }
   }
-  window = { ...eventTarget(), matchMedia: () => ({ matches: !touch }), PongMenuMusic: Music, PongFeedback: Feedback };
+  window = { ...eventTarget(), matchMedia: query => ({ matches: query === '(orientation: landscape)' ? landscape : !touch }), PongMenuMusic: Music, PongFeedback: Feedback };
   if (native || nativeBridge) window.AndroidHost = nativeBridge || {};
   document = { ...eventTarget(), children: [], hidden: false, activeElement: null,
     getElementById: id => elements.get(id) || null, createElement: makeElement,
@@ -150,13 +156,14 @@ function loadWebsite({ storage = new Map(), native = false, nativeBridge = null,
   parseHTML(html, document);
   document.documentElement = document.children.find(el => el.tagName === 'HTML');
   document.body = descendants(document).find(el => el.tagName === 'BODY'); document.activeElement = document.body;
+  if (setup) setup(window, document);
   const navigator = { maxTouchPoints: touch ? 1 : 0 };
   if (vibration) navigator.vibrate = pattern => { vibrations.push(Array.isArray(pattern) ? Array.from(pattern) : pattern); return true; };
   const context = vm.createContext({ window, document, navigator, AndroidHost: window.AndroidHost, screen: {}, ResizeObserver: class { observe() {} disconnect() {} },
     localStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) },
     getComputedStyle: () => ({ getPropertyValue: () => '', transform: 'none' }), performance: { now: () => now },
     requestAnimationFrame() {}, setTimeout(fn, delay = 0) { const id = ++timeoutId; timeouts.set(id, { fn, at: now + delay }); return id; },
-    clearTimeout(id) { timeouts.delete(id); }, alert() {},
+    clearTimeout(id) { timeouts.delete(id); }, alert() {}, console: { error: (...args) => errors.push(args), log() {}, warn() {} },
   });
   vm.runInContext(source, context, { filename: 'game.js' });
   const element = id => elements.get(id) || null;
@@ -165,7 +172,7 @@ function loadWebsite({ storage = new Map(), native = false, nativeBridge = null,
     for (const value of ['on', 'off']) elements.set(group + '-' + value, element(group).querySelector(`[data-value="${value}"]`));
   }
   elements.set('reset-music', document.querySelectorAll('.reset-btn[data-key]').find(el => el.dataset.key === 'menuMusicEnabled'));
-  return { api: window.PongGame, window, document, element, storage, musicInstances, feedbackInstances, vibrations, cues, feedbackCalls,
+  return { api: window.PongGame, window, document, element, storage, musicInstances, feedbackInstances, vibrations, cues, feedbackCalls, errors,
     run: expression => vm.runInContext(expression, context),
     get music() { return musicInstances.at(-1); }, get feedback() { return feedbackInstances.at(-1); },
     pointerClick(id, pointerType = 'mouse') {
