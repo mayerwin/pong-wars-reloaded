@@ -1,1 +1,1 @@
-A controller that goes to sleep or reconnects now comes back as the same player, instead of being added as a new one.
+New touch controls on phones, tablets and in cars: joystick, drag pad or arrow keys, the same comfortable size on every screen, one player upright, and a larger board. A controller that goes to sleep or reconnects comes back as the same player, instead of being added as a new one.
